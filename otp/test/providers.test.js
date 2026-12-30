@@ -221,13 +221,13 @@ test('listOwned: Twilio imports console-bought numbers; Telnyx maps owned number
   const twEnv = { TWILIO_ACCOUNT_SID: 'AC1', TWILIO_AUTH_TOKEN: 'tok' };
   const twFetch = fakeFetch((url) => {
     if (url.includes('/IncomingPhoneNumbers.json')) {
-      return { body: { incoming_phone_numbers: [{ sid: 'PN7', phone_number: '+17403037971', friendly_name: 'Main', iso_country: 'US', capabilities: { sms: true } }] } };
+      return { body: { incoming_phone_numbers: [{ sid: 'PN7', phone_number: '+15550100001', friendly_name: 'Main', iso_country: 'US', capabilities: { sms: true } }] } };
     }
     return { status: 404, body: {} };
   });
   const tw = await twilio.listOwned({ env: twEnv, fetchImpl: twFetch });
   assert.equal(tw.length, 1);
-  assert.deepEqual(tw[0], { provider: 'twilio', phoneNumber: '+17403037971', friendlyName: 'Main', providerNumberId: 'PN7', country: 'US', sms: true });
+  assert.deepEqual(tw[0], { provider: 'twilio', phoneNumber: '+15550100001', friendlyName: 'Main', providerNumberId: 'PN7', country: 'US', sms: true });
   assert.deepEqual(twilio.missingEnv({}), ['TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN']);
 
   const txFetch = fakeFetch((url) => {

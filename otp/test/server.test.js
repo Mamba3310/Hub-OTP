@@ -209,7 +209,7 @@ test('sync imports numbers already owned at Twilio into the pool without renting
     calls.push({ url: String(url), method: init.method || 'GET' });
     const out = (body) => ({ ok: true, status: 200, statusText: 'OK', text: async () => JSON.stringify(body) });
     if (String(url).includes('/IncomingPhoneNumbers.json')) {
-      return out({ incoming_phone_numbers: [{ phone_number: '+17403037971', friendly_name: 'Main line', sid: 'PN1', iso_country: 'US', capabilities: { sms: true, voice: true } }] });
+      return out({ incoming_phone_numbers: [{ phone_number: '+15550100001', friendly_name: 'Main line', sid: 'PN1', iso_country: 'US', capabilities: { sms: true, voice: true } }] });
     }
     if (String(url).includes('/Messages.json')) return out({ messages: [] });
     return { ok: false, status: 404, statusText: 'Not Found', text: async () => '{}' };
@@ -219,7 +219,7 @@ test('sync imports numbers already owned at Twilio into the pool without renting
     assert.equal(first.status, 200);
     const body = await first.json();
     assert.equal(body.added.length, 1);
-    assert.equal(body.added[0].phoneNumber, '+17403037971');
+    assert.equal(body.added[0].phoneNumber, '+15550100001');
     assert.equal(body.added[0].provider, 'twilio');
     assert.equal(body.added[0].providerNumberId, 'PN1');
     assert.ok(!calls.some((c) => c.method === 'POST' && c.url.endsWith('/IncomingPhoneNumbers.json')));
