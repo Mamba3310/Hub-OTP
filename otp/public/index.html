@@ -20,7 +20,8 @@
     <span class="chip" id="chip-pool">0 numbers</span>
     <span class="chip" id="chip-providers">providers: —</span>
     <span class="chip" id="chip-tunnel">no tunnel</span>
-    <span class="chip ver" id="chip-version">v0.1.0</span>
+    <span class="chip" id="chip-gv">gv off</span>
+    <span class="chip ver" id="chip-version">v0.3.0</span>
   </div>
   <div class="actions">
     <button class="btn ghost" id="btn-settings" type="button">Settings</button>
@@ -96,6 +97,23 @@
         <span class="chip" id="poll-status">poll: —</span>
         <button class="btn tiny" id="btn-poll-now" type="button">Check now</button>
       </div>
+    </section>
+
+    <section class="set-block">
+      <h3>Google Voice (free second number — no API key)</h3>
+      <p class="hint">Open voice.google.com in this browser while signed in, then run the bridge there (install the userscript in Tampermonkey, or paste the console snippet in the Voice tab). It posts new SMS here — same cards, long-poll API and push. Login stays in your browser; nothing extra is sent to Google.</p>
+      <div class="form-row">
+        <label class="grow">Your Google Voice number
+          <input id="set-gv-number" placeholder="+1 415 555 0100" autocomplete="off">
+        </label>
+        <button class="btn tiny ghost" id="btn-gv-open" type="button">Open Google Voice</button>
+      </div>
+      <div class="tunnel-row">
+        <span class="chip" id="gv-status">gv: —</span>
+        <button class="btn tiny" id="btn-gv-copy" type="button">Copy console snippet</button>
+        <button class="btn tiny ghost" id="btn-gv-download" type="button">Download bridge (.user.js)</button>
+      </div>
+      <p class="hint" id="gv-help">Console way: Voice tab → F12 → Console → paste snippet → keep the tab open. Userscript way: install the downloaded file in Tampermonkey once — it re-runs on every Voice visit.</p>
     </section>
 
     <section class="set-block">

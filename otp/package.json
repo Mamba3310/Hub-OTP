@@ -1,9 +1,9 @@
 {
   "name": "otp-grabber",
-  "version": "0.2.4",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
-  "description": "OTP grabber: rent numbers on Twilio or Telnyx, catch SMS by polling their API (no tunnel) or via webhook, extract the code, and serve it via dashboard, long-poll API and push (Telegram/Discord/webhook).",
+  "description": "OTP grabber: rent numbers on Twilio or Telnyx, catch SMS by polling their API (no tunnel) or via webhook, pull Google Voice SMS through a browser bridge, extract the code, and serve it via dashboard, long-poll API and push (Telegram/Discord/webhook).",
   "engines": {
     "node": ">=22"
   },

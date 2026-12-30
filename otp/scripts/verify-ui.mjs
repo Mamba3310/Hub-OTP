@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createServer, listen } from '../server.mjs';
+import { createServer, listen, APP_VERSION } from '../server.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -72,7 +72,7 @@ try {
 
   const initial = await b.evaluate("JSON.stringify({ ver: document.getElementById('chip-version').textContent, cards: document.querySelectorAll('.num-card').length, pool: document.getElementById('chip-pool').textContent, emptyHidden: document.getElementById('empty').hidden, phone: document.querySelector('.num-phone')?.textContent, label: document.querySelector('.num-label')?.textContent, stale: document.querySelector('.otp-code')?.textContent })");
   const i0 = JSON.parse(initial);
-  check('version pill renders', i0.ver === 'v0.2.0', initial);
+  check('version pill renders', i0.ver === 'v' + APP_VERSION, initial);
   check('seeded number renders as a card', i0.cards === 1 && i0.phone === '+14155550123' && i0.emptyHidden === true, initial);
   check('card waiting state before any SMS', /waiting for SMS/.test(i0.stale), i0.stale);
   check('pool chip counts numbers', i0.pool === '1 number', i0.pool);
@@ -151,6 +151,19 @@ try {
     await sleep(120);
   }
   check('saving public URL updates webhook URLs and chip', saved.wh === 'https://demo.test/webhooks/twilio' && saved.wh2 === 'https://demo.test/webhooks/telnyx' && /demo\.test/.test(saved.chip), JSON.stringify(saved));
+
+  // Google Voice section: save a number -> local gvoice card + gv chip/status
+  await b.evaluate("(() => { document.getElementById('set-gv-number').value = '+1 415 555 0100'; document.getElementById('btn-save-settings').click(); })()");
+  let gv0 = null;
+  for (let i = 0; i < 40; i++) {
+    gv0 = JSON.parse(await b.evaluate("JSON.stringify({ status: document.getElementById('gv-status').textContent, chip: document.getElementById('chip-gv').textContent, cards: Array.from(document.querySelectorAll('.num-card')).map(c => c.querySelector('.badge')?.textContent) })"));
+    if (gv0.cards.includes('gvoice') && /idle|waiting/.test(gv0.status)) break;
+    await sleep(120);
+  }
+  check('Google Voice number adds a local pool card', gv0.cards.includes('gvoice'), JSON.stringify(gv0));
+  check('GV status chip and header chip render', /gv: waiting|gv: idle|gv: connected/.test(gv0.status) && gv0.chip === 'gv waiting', JSON.stringify(gv0));
+  const gvControls = JSON.parse(await b.evaluate("JSON.stringify({ copy: !!document.getElementById('btn-gv-copy'), dl: !!document.getElementById('btn-gv-download'), open: !!document.getElementById('btn-gv-open') })"));
+  check('GV bridge controls exist (copy snippet, download, open)', gvControls.copy && gvControls.dl && gvControls.open, JSON.stringify(gvControls));
   await b.evaluate("document.querySelector('#modal-settings [data-close]').click()");
   await sleep(100);
 

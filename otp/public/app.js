@@ -117,6 +117,17 @@ function renderChips() {
   const f = $('filter-num');
   if (state.filterNumber) { f.hidden = false; f.textContent = 'number: ' + state.filterNumber + ' ×'; }
   else f.hidden = true;
+  renderGvChip();
+}
+
+function renderGvChip() {
+  const gv = state.settings && state.settings.gv;
+  const el = $('chip-gv');
+  if (!el) return;
+  if (!gv) { el.textContent = 'gv off'; el.className = 'chip'; return; }
+  if (gv.live) { el.textContent = 'gv live · ' + gv.messages; el.className = 'chip ok'; el.title = 'Google Voice bridge sent ' + gv.messages + ' message' + (gv.messages === 1 ? '' : 's'); return; }
+  if (gv.number) { el.textContent = 'gv waiting'; el.className = 'chip warn'; el.title = 'Google Voice number ' + gv.number + ' — run the bridge on voice.google.com'; return; }
+  el.textContent = 'gv off'; el.className = 'chip'; el.title = 'Add your Google Voice number in Settings';
 }
 
 function renderNumbers() {
@@ -192,6 +203,7 @@ function renderSettings() {
   $('tunnel-status').className = 'chip ' + (t.running ? 'ok' : (t.error ? 'warn' : ''));
   $('btn-tunnel-stop').disabled = !t.running;
   renderPoll();
+  renderGv();
   const p = s.push || {};
   if (document.activeElement !== $('tg-token')) $('tg-token').placeholder = p.telegram && p.telegram.tokenSet ? '•••••• saved (leave blank to keep)' : 'Bot token (from @BotFather)';
   if (document.activeElement !== $('dc-url')) $('dc-url').placeholder = p.discord && p.discord.urlSet ? '•••••• saved (leave blank to keep)' : 'Channel webhook URL';
@@ -221,6 +233,32 @@ function renderPoll() {
   $('poll-status').textContent = text;
   $('poll-status').className = 'chip ' + (poll.enabled ? (err ? 'warn' : 'ok') : (poll.enabled ? '' : ''));
   $('poll-status').title = err;
+}
+
+function renderGv() {
+  const gv = state.settings && state.settings.gv;
+  if (!gv) return;
+  const input = $('set-gv-number');
+  if (input && document.activeElement !== input) input.value = gv.number || '';
+  const el = $('gv-status');
+  if (el) {
+    let text = 'gv: waiting for bridge';
+    if (gv.live) text = 'gv: connected · ' + gv.messages + ' msg' + (gv.messages === 1 ? '' : 's');
+    else if (!gv.number) text = 'gv: set your number first';
+    else if (gv.messages) text = 'gv: idle · ' + gv.messages + ' saved';
+    el.textContent = text;
+    el.className = 'chip ' + (gv.live ? 'ok' : (gv.number ? 'warn' : ''));
+    el.title = gv.lastAt ? 'last bridge post ' + timeAgo(gv.lastAt) : 'no bridge post yet';
+  }
+}
+
+function gvScriptUrl() {
+  const base = location.origin + '/gv-bridge.user.js';
+  return state.token ? base + '?token=' + encodeURIComponent(state.token) : base;
+}
+
+function gvSnippet() {
+  return "fetch('" + gvScriptUrl() + "').then(r=>r.text()).then(t=>eval(t))";
 }
 
 let settingsTouched = false;
@@ -383,6 +421,7 @@ async function saveSettings() {
       method: 'PUT',
       body: {
         publicUrl: $('set-public-url').value.trim(),
+        gvNumber: $('set-gv-number').value.trim(),
         push: {
           telegram: { enabled: $('tg-enabled').checked, token: $('tg-token').value.trim(), chatId: $('tg-chat').value.trim() },
           discord: { enabled: $('dc-enabled').checked, webhookUrl: $('dc-url').value.trim() },
@@ -398,6 +437,21 @@ async function saveSettings() {
   } catch (err) {
     status.className = 'status err'; status.textContent = err.message;
   }
+}
+
+async function downloadGvBridge() {
+  try {
+    const headers = state.token ? { authorization: 'Bearer ' + state.token } : {};
+    const res = await fetch('/gv-bridge.user.js', { headers });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const text = await res.text();
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/javascript' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = 'otp-gv-bridge.user.js';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    toast('Saved otp-gv-bridge.user.js — install it in Tampermonkey');
+  } catch (err) { toast('Download failed — ' + err.message); }
 }
 
 async function testPush() {
@@ -486,6 +540,9 @@ document.addEventListener('click', (e) => {
   if (t.id === 'btn-test-push') { testPush(); return; }
   if (t.id === 'btn-sim') { simulateSms(); return; }
   if (t.id === 'btn-poll-now') { pollNow(); return; }
+  if (t.id === 'btn-gv-open') { window.open('https://voice.google.com/', '_blank', 'noopener'); return; }
+  if (t.id === 'btn-gv-copy') { copyText(gvSnippet(), 'Snippet copied — paste it in the Voice tab console'); return; }
+  if (t.id === 'btn-gv-download') { downloadGvBridge(); return; }
   if (t.id === 'btn-sync') { syncOwned(); return; }
   if (t.id === 'btn-tunnel-start') { tunnelAction('start'); return; }
   if (t.id === 'btn-tunnel-stop') { tunnelAction('stop'); return; }
@@ -519,6 +576,14 @@ function connectEvents() {
   es.addEventListener('used', refresh);
   es.addEventListener('number', () => { refreshNumbers(); refreshSettings(); });
   es.addEventListener('settings', () => refreshSettings());
+  es.addEventListener('gv', (ev) => {
+    try {
+      const d = JSON.parse(ev.data);
+      if (!state.settings || !d) return;
+      state.settings.gv = d;
+      renderGvChip(); renderGv();
+    } catch { /* ignore */ }
+  });
   es.addEventListener('poll', (ev) => {
     try {
       const d = JSON.parse(ev.data);
@@ -551,6 +616,7 @@ loadAll().then(() => {
   connectEvents();
   setInterval(tick, 1000);
   setInterval(() => { refreshNumbers(); refreshInbox(); }, 15000);
+  setInterval(() => { refreshSettings(); }, 15000);
 });
 
 // test hooks

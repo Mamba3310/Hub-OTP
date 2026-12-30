@@ -7,14 +7,15 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
 import { Store } from './store.mjs';
-import { normalizeInbound, freshness, samePhone, DEFAULT_CODE_TTL_MS } from './otp.mjs';
+import { normalizeInbound, normalizePhone, freshness, samePhone, DEFAULT_CODE_TTL_MS } from './otp.mjs';
 import { maskPush, mergePushSettings, notifyPush, pushConfigured } from './push.mjs';
 import { getProvider, providerStatus, providerIds } from './providers/index.mjs';
 import { createTunnelController, webhookUrls } from './tunnel.mjs';
 import { createPoller } from './poller.mjs';
+import { buildBridgeScript, bridgeRecords, corsHeaders, gvNumber, gvStatus, GV_PROVIDER, syncGvPool } from './gvoice.mjs';
 
 export const APP_NAME = 'OTP Grabber';
-export const APP_VERSION = '0.2.4';
+export const APP_VERSION = '0.3.0';
 export const DEFAULT_PORT = 8791;
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -165,10 +166,14 @@ export function createServer({
   const ttlMs = st.ttlMs || DEFAULT_CODE_TTL_MS;
   const tunnelCtl = tunnel || createTunnelController({ port: DEFAULT_PORT, env: getEnv() });
   const sseClients = new Set();
+  const gvRuntime = { lastAt: 0, lastCount: 0, added: 0, lastError: '' };
   const poller = createPoller({
     store: st, getEnv, fetchImpl, now,
     onInbound: (rec) => handleInbound(rec),
   });
+
+  // A saved (or env) Google Voice number gets its own local pool card on boot.
+  try { syncGvPool(st, gvNumber(st, getEnv())); } catch { /* pool already fine */ }
 
   const publicUrl = () => {
     const e = getEnv();
@@ -216,7 +221,18 @@ export function createServer({
       webhookUrls: webhookUrls(publicUrl()),
       tunnel: tunnelCtl.status(),
       poll: poller.status(),
+      gv: gvStatus({ store: st, env: e, runtime: gvRuntime, now: now() }),
     };
+  };
+
+  const gvView = () => gvStatus({ store: st, env: getEnv(), runtime: gvRuntime, now: now() });
+
+  // Base URL the bridge should call (host it was fetched from, or the public URL when it is HTTPS).
+  const bridgeBase = (req) => {
+    const pub = publicUrl();
+    if (pub && /^https:/i.test(pub)) return pub;
+    const proto = String((req.headers['x-forwarded-proto'] || 'http').split(',')[0]).trim() || 'http';
+    return proto + '://' + (req.headers['x-forwarded-host'] || req.headers.host || '127.0.0.1:' + DEFAULT_PORT);
   };
 
   const broadcast = (event, data) => {
@@ -278,6 +294,32 @@ export function createServer({
       if (!rec) { sendJson(res, 200, { ok: true, ignored: true }); return; }
       const out = await handleInbound(rec);
       sendJson(res, 200, { ok: true, duplicate: out.duplicate });
+      return;
+    }
+
+    // ---- Google Voice bridge: CORS preflight from voice.google.com (no auth on preflight) ----
+    if (url.pathname === '/api/gv/ingest' && method === 'OPTIONS') {
+      res.writeHead(204, corsHeaders(req));
+      res.end();
+      return;
+    }
+    if (url.pathname === '/gv-bridge.user.js' && (method === 'GET' || method === 'HEAD')) {
+      if (!isAuthorized(req, url, envNow)) {
+        sendJson(res, 401, { ok: false, error: envNow.OTP_API_TOKEN ? 'missing or wrong API token' : 'bridge script is loopback-only without OTP_API_TOKEN' });
+        return;
+      }
+      let tmpl = '';
+      try { tmpl = fs.readFileSync(path.join(root, 'gv-bridge.tmpl.js'), 'utf8'); } catch {
+        sendJson(res, 500, { ok: false, error: 'bridge template missing from public folder' });
+        return;
+      }
+      const script = buildBridgeScript(tmpl, { baseUrl: bridgeBase(req), token: envNow.OTP_API_TOKEN || '' });
+      res.writeHead(200, {
+        'content-type': 'text/javascript; charset=utf-8',
+        'cache-control': 'no-store',
+        ...corsHeaders(req),
+      });
+      res.end(method === 'HEAD' ? undefined : script);
       return;
     }
 
@@ -439,6 +481,13 @@ export function createServer({
           return;
         }
         if (method === 'DELETE') {
+          if (rec.provider === GV_PROVIDER) {
+            // Google Voice cards are local only — nothing to release at a provider.
+            st.removeNumber(rec.id);
+            if (st.getSettings().gvNumber && samePhone(st.getSettings().gvNumber, rec.phoneNumber)) st.setSettings({ gvNumber: '' });
+            sendJson(res, 200, { ok: true, removed: rec.id, local: true });
+            return;
+          }
           const force = url.searchParams.get('force') === '1';
           if (!force) {
             const provider = getProvider(rec.provider);
@@ -509,7 +558,14 @@ export function createServer({
             if (u && !/^https?:\/\/[^\s/]+/i.test(u)) { sendJson(res, 400, { ok: false, error: 'publicUrl must start with http:// or https://' }); return; }
             patch.publicUrl = u.replace(/\/+$/, '');
           }
+          if (body.gvNumber !== undefined) {
+            const raw = String(body.gvNumber || '').trim();
+            const norm = raw ? normalizePhone(raw) : '';
+            if (raw && norm.replace(/\D/g, '').length < 7) { sendJson(res, 400, { ok: false, error: 'Google Voice number must be a phone number like +1 415 555 0100' }); return; }
+            patch.gvNumber = norm;
+          }
           st.setSettings(patch);
+          if (patch.gvNumber !== undefined) syncGvPool(st, patch.gvNumber);
           sendJson(res, 200, { ok: true, settings: settingsView() });
           return;
         }
@@ -544,6 +600,35 @@ export function createServer({
         }, 'sim');
         const out = await handleInbound(rec);
         sendJson(res, 200, { ok: true, duplicate: out.duplicate, message: out.message, push: out.push || [] });
+        return;
+      }
+
+      // Google Voice bridge: new SMS scraped from the signed-in voice.google.com tab
+      if (url.pathname === '/api/gv/ingest') {
+        if (method !== 'POST') { sendJson(res, 405, { ok: false, error: 'method not allowed' }, corsHeaders(req)); return; }
+        const number = gvNumber(st, envNow);
+        const records = bridgeRecords(body, { now: now(), number });
+        if (!records.length) { sendJson(res, 400, { ok: false, error: 'no message text in body' }, corsHeaders(req)); return; }
+        let added = 0;
+        let duplicates = 0;
+        const results = [];
+        for (const rec of records) {
+          const out = await handleInbound(rec);
+          if (out.duplicate) duplicates += 1; else added += 1;
+          results.push({ id: rec.id, code: rec.code || null, duplicate: !!out.duplicate, message: out.message });
+        }
+        gvRuntime.lastAt = now();
+        gvRuntime.lastCount = records.length;
+        gvRuntime.added += added;
+        gvRuntime.lastError = '';
+        const gv = gvView();
+        try { st.emit('gv', gv); } catch { /* status broadcast is best effort */ }
+        sendJson(res, 200, { ok: true, added, duplicates, results, gv }, corsHeaders(req));
+        return;
+      }
+      if (url.pathname === '/api/gv') {
+        if (method !== 'GET') { sendJson(res, 405, { ok: false, error: 'method not allowed' }); return; }
+        sendJson(res, 200, { ok: true, gv: gvView() });
         return;
       }
 
@@ -711,6 +796,7 @@ async function main(argv) {
   const pollNow = server.poller.status();
   console.log('Pickup:     polling provider API every ' + (pollNow.intervalMs / 1000) + 's — ' + (pollNow.enabled ? 'on' : 'off') + ' (no tunnel needed)');
   console.log('Webhooks:   optional — ' + base + '/webhooks/twilio  ·  ' + base + '/webhooks/telnyx  (only with a public HTTPS URL)');
+  console.log('GoogleVoice: add your number in Settings, then run the bridge on voice.google.com (no API key, no tunnel)');
   for (const line of providerBanner(envNow)) console.log(line);
   if (open) openBrowser(base + '/');
 }
