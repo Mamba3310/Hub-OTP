@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Swift RMM // Lead Gen</title>
+<link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/leads.css">
+</head>
+<body class="leads">
+<header class="ld-top">
+  <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"></span><strong>ADF</strong><span class="brand-sub">// LEAD GEN</span></a>
+  <nav class="ld-nav" aria-label="Lead Gen navigation">
+    <span class="mono dim" id="ld-status">loading…</span>
+    <a class="btn ghost" href="/">← Hub</a>
+  </nav>
+</header>
+
+<section class="ld-auth" id="ld-auth" hidden>
+  <p><strong>This hub needs an access token.</strong> Paste the token you started the server with (or your operator link token).</p>
+  <form id="ld-auth-form" autocomplete="off">
+    <input id="ld-auth-input" type="password" placeholder="Access token" spellcheck="false" aria-label="Access token">
+    <button class="btn" type="submit">Enter</button>
+  </form>
+</section>
+
+<main class="ld-main">
+  <section class="ld-panel ld-panel-form">
+    <span class="ld-tag mono">LEADGEN-GEO // BRIEF</span>
+    <h1>Pull county leads</h1>
+    <p class="ld-sub">Real streets and ZIPs from Census TIGER, names, emails and phones sampled on top. Each run writes a CSV into <code>leadgen-geo/out/</code> and skips leads already seen.</p>
+    <form id="ld-form" autocomplete="off">
+      <div class="ld-grid">
+        <label class="ld-field"><span>State</span>
+          <select id="ld-state">
+          <option value="">Any state</option>
+          <option value="AL">AL — Alabama</option>
+          <option value="AK">AK — Alaska</option>
+          <option value="AZ">AZ — Arizona</option>
+          <option value="AR">AR — Arkansas</option>
+          <option value="CA">CA — California</option>
+          <option value="CO">CO — Colorado</option>
+          <option value="CT">CT — Connecticut</option>
+          <option value="DE">DE — Delaware</option>
+          <option value="DC">DC — District of Columbia</option>
+          <option value="FL">FL — Florida</option>
+          <option value="GA">GA — Georgia</option>
+          <option value="HI">HI — Hawaii</option>
+          <option value="ID">ID — Idaho</option>
+          <option value="IL">IL — Illinois</option>
+          <option value="IN">IN — Indiana</option>
+          <option value="IA">IA — Iowa</option>
+          <option value="KS">KS — Kansas</option>
+          <option value="KY">KY — Kentucky</option>
+          <option value="LA">LA — Louisiana</option>
+          <option value="ME">ME — Maine</option>
+          <option value="MD">MD — Maryland</option>
+          <option value="MA">MA — Massachusetts</option>
+          <option value="MI">MI — Michigan</option>
+          <option value="MN">MN — Minnesota</option>
+          <option value="MS">MS — Mississippi</option>
+          <option value="MO">MO — Missouri</option>
+          <option value="MT">MT — Montana</option>
+          <option value="NE">NE — Nebraska</option>
+          <option value="NV">NV — Nevada</option>
+          <option value="NH">NH — New Hampshire</option>
+          <option value="NJ">NJ — New Jersey</option>
+          <option value="NM">NM — New Mexico</option>
+          <option value="NY">NY — New York</option>
+          <option value="NC">NC — North Carolina</option>
+          <option value="ND">ND — North Dakota</option>
+          <option value="OH">OH — Ohio</option>
+          <option value="OK">OK — Oklahoma</option>
+          <option value="OR">OR — Oregon</option>
+          <option value="PA">PA — Pennsylvania</option>
+          <option value="RI">RI — Rhode Island</option>
+          <option value="SC">SC — South Carolina</option>
+          <option value="SD">SD — South Dakota</option>
+          <option value="TN">TN — Tennessee</option>
+          <option value="TX">TX — Texas</option>
+          <option value="UT">UT — Utah</option>
+          <option value="VT">VT — Vermont</option>
+          <option value="VA">VA — Virginia</option>
+          <option value="WA">WA — Washington</option>
+          <option value="WV">WV — West Virginia</option>
+          <option value="WI">WI — Wisconsin</option>
+          <option value="WY">WY — Wyoming</option>
+          <option value="PR">PR — Puerto Rico</option>
+          </select>
+        </label>
+        <label class="ld-field"><span>County <em>optional</em></span><input id="ld-county" placeholder="Travis — blank = random county" spellcheck="false"></label>
+        <label class="ld-field"><span>Count</span><input id="ld-n" type="number" min="1" max="500" value="25"></label>
+        <label class="ld-field"><span>Seed <em>optional</em></span><input id="ld-seed" type="number" min="1" placeholder="random"></label>
+      </div>
+      <div class="ld-form-row">
+        <button class="btn primary" id="ld-run" type="submit">Generate leads <span class="btn-arrow" aria-hidden="true">▸</span></button>
+        <span class="ld-msg mono" id="ld-msg"></span>
+      </div>
+    </form>
+    <dl class="ld-meta" id="ld-meta" hidden></dl>
+  </section>
+
+  <section class="ld-panel ld-panel-recent" aria-label="Recent runs">
+    <span class="ld-tag mono">RECENT RUNS</span>
+    <ul class="ld-recent" id="ld-recent"><li class="dim mono">none yet</li></ul>
+  </section>
+
+  <section class="ld-panel ld-panel-result">
+    <div class="ld-res-head">
+      <div>
+        <span class="ld-tag mono">OUTPUT</span>
+        <h2 id="ld-count">No run yet</h2>
+      </div>
+      <div class="ld-actions">
+        <button class="btn ghost" id="ld-copy" type="button" disabled>Copy CSV</button>
+        <button class="btn ghost" id="ld-dl" type="button" disabled>Download CSV</button>
+        <button class="btn primary" id="ld-send" type="button" disabled title="Open Max Sender with these leads preloaded">Send to Max Sender ▸</button>
+      </div>
+    </div>
+    <div class="ld-table-wrap">
+      <table class="ld-table" aria-label="Generated leads">
+        <thead id="ld-thead"></thead>
+        <tbody id="ld-tbody"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+<script type="module" src="/leads.js"></script>
+</body>
+</html>

@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LiveFace — live face swap + voice stage</title>
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<header class="topbar" id="topbar">
+  <div class="brand"><i class="mark"></i>LIVEFACE<span class="ver">0.10</span></div>
+  <div class="tb-left">
+    <button id="btn-cam" class="btn primary">Start camera</button>
+    <button id="btn-swap" class="btn toggle on" title="Space">Swapped</button>
+  </div>
+  <div class="tb-right">
+    <span id="st-model" class="pill">loading model…</span>
+    <span id="st-role" class="pill" hidden></span>
+    <span id="st-track" class="pill">no face</span>
+    <span id="st-lock" class="pill">lock auto</span>
+    <span id="st-fps" class="pill mono">0 fps</span>
+    <span id="st-rec" class="pill rec" hidden>REC 0:00</span>
+    <button id="btn-rec" class="btn ghost" title="Record clip (R)">● Record</button>
+    <button id="btn-stage" class="btn ghost" title="H">Clean stage</button>
+    <button id="btn-help" class="btn ghost" title="OBS + WhatsApp steps">OBS setup</button>
+  </div>
+</header>
+
+<main class="shell">
+  <section class="stagecol">
+    <div class="stage">
+      <canvas id="stage" width="1280" height="720"></canvas>
+      <div id="lock-guide" class="lock-guide" hidden></div>
+      <div id="stage-empty" class="stage-empty">
+        <div class="big">Camera is off</div>
+        <div class="sub">Press <b>Start camera</b>, pick a face on the right, then capture this window in OBS.</div>
+      </div>
+      <div id="toast" class="toast" hidden></div>
+    </div>
+    <div class="underbar">
+      <label class="slider"><span>Strength</span><input id="s-strength" type="range" min="0" max="1" step="0.01"><em id="v-strength"></em></label>
+      <label class="slider"><span>Feather</span><input id="s-feather" type="range" min="2" max="36" step="1"><em id="v-feather"></em></label>
+      <label class="slider"><span>Texture</span><input id="s-texture" type="range" min="0" max="1" step="0.01"><em id="v-texture"></em></label>
+      <label class="slider"><span>Colour match</span><input id="s-color" type="range" min="0" max="1" step="0.01"><em id="v-color"></em></label>
+      <label class="slider"><span>Smooth</span><input id="s-smooth" type="range" min="0" max="0.95" step="0.01"><em id="v-smooth"></em></label>
+    </div>
+  </section>
+
+  <aside class="rail" id="rail">
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="face">Face</button>
+      <button class="tab" data-tab="voice">Voice</button>
+      <button class="tab" data-tab="looks">Looks</button>
+      <button class="tab" data-tab="output">Output</button>
+      <button class="tab" data-tab="fx">FX</button>
+      <button class="tab" data-tab="studio">Studio</button>
+    </nav>
+
+    <div class="pane" id="pane-face">
+      <div class="lock video-src" id="video-src">
+        <div class="row lock-head">
+          <span class="pane-title">Video as live camera</span>
+          <span class="hint" id="vid-state">play a clip as your camera</span>
+        </div>
+        <div class="row wrap">
+          <label class="btn ghost file">Load video…<input id="vid-file" type="file" accept="video/mp4,video/webm,video/quicktime,video/*" hidden></label>
+          <button id="btn-vid-play" class="btn ghost" type="button" disabled>Play</button>
+          <button id="btn-vid-stop" class="btn ghost" type="button" disabled>Stop video</button>
+        </div>
+        <div class="row vid-seek-row">
+          <input id="vid-seek" type="range" min="0" max="1000" step="1" value="0" disabled>
+          <em id="vid-time">0:00 / 0:00</em>
+        </div>
+        <div class="row wrap">
+          <button id="btn-vid-loop" class="chip active" type="button" aria-pressed="true">Loop</button>
+          <button id="btn-vid-mute" class="chip active" type="button" aria-pressed="true">Video sound on</button>
+          <label class="row vid-speed"><span>Speed</span><select id="sel-vid-speed"><option value="1">1×</option></select></label>
+        </div>
+        <label class="slider"><span>Video volume</span><input id="s-vidvol" type="range" min="0" max="1" step="0.01" value="0.8"><em id="v-vidvol">80%</em></label>
+        <div class="tip" id="vid-tip">Plays a local clip as your live feed — face swap, backgrounds, sound and OBS / tab-share / recording all work on it. You can also drop a video onto the stage.</div>
+      </div>
+      <div class="pane-title">Source faces <span class="hint" id="face-count">30 models · 15 women / 15 men</span></div>
+      <div class="row wrap duo-row">
+        <button id="btn-duo" class="btn toggle" type="button" aria-pressed="false">Two faces: off</button>
+        <select id="sel-face2" class="txt duo-select" aria-label="Second face" disabled></select>
+      </div>
+      <div class="tip">Two-face mode swaps the other person in frame too: the second face gets its own source photo and fit lock — left/right order is kept stable.</div>
+      <div class="chips" id="face-filter">
+        <button class="chip active" data-g="all">All</button>
+        <button class="chip" data-g="women">Women 15</button>
+        <button class="chip" data-g="men">Men 15</button>
+        <button class="chip" data-g="custom">My faces</button>
+      </div>
+      <div class="lock">
+        <div class="row lock-head">
+          <span class="pane-title">Face lock</span>
+          <div class="chips" id="lock-mode">
+            <button class="chip active" data-lock="auto" type="button">Auto</button>
+            <button class="chip" data-lock="edit" type="button">Edit</button>
+          </div>
+          <button id="btn-lock-reset" class="btn ghost" type="button" title="Reset the fit for this face (double-click the stage)" hidden>Reset</button>
+        </div>
+        <div class="sliders" id="lock-edit" hidden>
+          <label class="slider"><span>Size</span><input id="s-lock-scale" type="range" min="0.6" max="1.6" step="0.01" value="1" title="Double-click to reset"><em id="v-lock-scale">100%</em></label>
+          <label class="slider"><span>Height</span><input id="s-lock-stretch" type="range" min="0.7" max="1.4" step="0.01" value="1" title="Double-click to reset"><em id="v-lock-stretch">100%</em></label>
+          <label class="slider"><span>Move X</span><input id="s-lock-x" type="range" min="-50" max="50" step="1" value="0" title="Double-click to reset"><em id="v-lock-x">0%</em></label>
+          <label class="slider"><span>Move Y</span><input id="s-lock-y" type="range" min="-50" max="50" step="1" value="0" title="Double-click to reset"><em id="v-lock-y">0%</em></label>
+          <label class="slider"><span>Tilt</span><input id="s-lock-rot" type="range" min="-25" max="25" step="1" value="0" title="Double-click to reset"><em id="v-lock-rot">0°</em></label>
+          <div class="row wrap lock-actions">
+            <button id="btn-lock-flip" class="chip" type="button" aria-pressed="false" title="Mirror the swap left-right (F)">Flip</button>
+            <button id="btn-lock-all" class="btn ghost" type="button" title="Copy this fit to every face">Apply to all</button>
+          </div>
+        </div>
+        <div class="tip" id="lock-tip">Auto locks the swap to your face as it moves. Pick Edit to nudge size, height, position and tilt by hand.</div>
+      </div>
+      <div id="faces" class="faces"></div>
+      <div class="row wrap">
+        <label class="btn ghost file">Add photo…<input id="face-file" type="file" accept="image/*" hidden></label>
+        <button id="btn-snap" class="btn ghost">Snap from camera</button>
+      </div>
+      <div class="tip" id="face-tip">Best source: frontal, even light, mouth closed, no glasses. The photo stays in this browser.</div>
+    </div>
+
+    <div class="pane" id="pane-voice" hidden>
+      <div class="row">
+        <button id="btn-voice" class="btn toggle on">Voice on</button>
+        <span class="meter" title="Processed output level"><i id="meter-bar"></i></span>
+      </div>
+      <label class="field"><span>Microphone</span><select id="sel-mic"><option value="">Default mic</option></select></label>
+      <div class="pane-title">Pick a voice <span class="hint" id="voice-count">31 voices</span></div>
+      <div id="voice-filter" class="chips"></div>
+      <div id="voices" class="voices"></div>
+      <div class="row">
+        <input id="voice-name" class="txt" maxlength="32" placeholder="Name this voice…">
+        <button id="btn-save-voice" class="btn ghost">Save</button>
+      </div>
+      <div class="row wrap">
+        <label class="btn ghost file">Add voice from sample…<input id="voice-file" type="file" accept="audio/*" hidden></label>
+        <button id="btn-reset-voice" class="btn ghost">Reset sliders</button>
+      </div>
+      <div class="sliders" id="voice-sliders">
+        <label class="slider"><span>Pitch</span><input data-vk="pitch" type="range" min="-12" max="12" step="0.5"><em></em></label>
+        <label class="slider"><span>Formant</span><input data-vk="formant" type="range" min="0.7" max="1.4" step="0.01"><em></em></label>
+        <label class="slider"><span>Warmth</span><input data-vk="tilt" type="range" min="-6" max="6" step="0.5"><em></em></label>
+        <label class="slider"><span>Presence</span><input data-vk="presence" type="range" min="-6" max="9" step="0.5"><em></em></label>
+        <label class="slider"><span>Robot</span><input data-vk="robot" type="range" min="0" max="1" step="0.01"><em></em></label>
+        <label class="slider"><span>Drive</span><input data-vk="drive" type="range" min="0" max="1" step="0.01"><em></em></label>
+        <label class="slider"><span>Room</span><input data-vk="room" type="range" min="0" max="0.6" step="0.01"><em></em></label>
+        <label class="slider"><span>Mix</span><input data-vk="mix" type="range" min="0" max="1" step="0.01"><em></em></label>
+        <label class="slider"><span>Gain</span><input data-vk="gain" type="range" min="0.2" max="2" step="0.01"><em></em></label>
+      </div>
+    </div>
+
+    <div class="pane" id="pane-looks" hidden>
+      <div class="pane-title">Saved looks <span class="hint" id="look-count">none yet</span></div>
+      <div class="row">
+        <input id="look-name" class="txt" maxlength="28" placeholder="Name this look… e.g. Night girl">
+        <button id="btn-save-look" class="btn primary" type="button">Save current</button>
+      </div>
+      <div id="looks" class="looks"></div>
+      <div class="tip">A look bundles face, fitted lock, voice, background, ambience and swap sliders. Click a card to apply all of it in one click; <b>↻</b> overwrites it with what is on the stage now.</div>
+    </div>
+
+    <div class="pane" id="pane-output" hidden>
+      <div class="pane-title">Background <span class="hint">50+ indoor, office &amp; public places</span></div>
+      <div id="bg-filter" class="chips"></div>
+      <div id="bg-grid" class="bg-grid"></div>
+      <div class="row wrap">
+        <label class="btn ghost file">Add background…<input id="bg-file" type="file" accept="image/*" hidden></label>
+        <label class="slider" id="blur-wrap"><span>Blur</span><input id="s-blur" type="range" min="0" max="1" step="0.05"><em id="v-blur"></em></label>
+      </div>
+      <select id="sel-bg" hidden>
+        <option value="camera">Real room</option>
+        <option value="blur">Blur</option>
+        <option value="green">Green screen</option>
+        <option value="dark">Dark studio</option>
+        <option value="sunset">Sunset</option>
+        <option value="loft">Loft</option>
+        <option value="office">Office</option>
+        <option value="night">Night city</option>
+      </select>
+      <div class="pane-title">Background sound <span class="hint">switchable ambience bed</span></div>
+      <div class="row wrap">
+        <button id="btn-amb" class="btn toggle" type="button">Sound off</button>
+        <label class="slider" id="ambvol-wrap"><span>Volume</span><input id="s-ambvol" type="range" min="0" max="1" step="0.05"><em id="v-ambvol"></em></label>
+      </div>
+      <div id="amb-groups" class="chips"></div>
+      <div id="amb-list" class="chips"></div>
+      <div class="grid2">
+        <label class="field"><span>Resolution</span>
+          <select id="sel-res">
+            <option value="1280x720">1280 × 720</option>
+            <option value="1920x1080">1920 × 1080</option>
+            <option value="960x540">960 × 540</option>
+          </select></label>
+        <label class="field"><span>FPS cap</span>
+          <select id="sel-fps"><option value="15">15</option><option value="24">24</option><option value="30">30</option></select></label>
+        <label class="field"><span>Mirror</span>
+          <select id="sel-mirror"><option value="1">Mirrored</option><option value="0">Normal</option></select></label>
+        <label class="field"><span>Lost face</span>
+          <select id="sel-fallback"><option value="fade">Fade to camera</option><option value="hold">Hold last swap</option><option value="cut">Cut to camera</option></select></label>
+      </div>
+      <label class="check"><input id="chk-adaptive" type="checkbox"> Adaptive FPS (drop below the cap when the machine is slow)</label>
+      <div class="row wrap">
+        <button id="btn-popout" class="btn ghost">Clean window</button>
+        <button id="btn-full" class="btn ghost">Fullscreen</button>
+      </div>
+      <div class="pane-title">Send it to WhatsApp</div>
+      <ol class="steps">
+        <li>OBS → <b>Sources → + → Window Capture</b> → pick this browser window.</li>
+        <li>OBS → <b>Start Virtual Camera</b>.</li>
+        <li>WhatsApp Desktop → Settings → Video → Camera → <b>OBS Virtual Camera</b>.</li>
+        <li>Zoom / Meet / Discord: same camera choice. Voice: see “OBS setup”.</li>
+      </ol>
+    </div>
+    <div class="pane" id="pane-fx" hidden>
+      <div class="pane-title">Push-to-talk <span class="hint">hold T or the button</span></div>
+      <div class="row wrap">
+        <label class="check"><input id="chk-ptt" type="checkbox"> Push-to-talk (mic muted until held)</label>
+      </div>
+      <div class="row wrap">
+        <button id="btn-ptt" class="btn ghost ptt" type="button">Hold to talk</button>
+        <span class="pill" id="st-ptt">mic open</span>
+      </div>
+      <div class="pane-title">Ambience auto-duck <span class="hint">quieter background while you speak</span></div>
+      <div class="row wrap">
+        <label class="check"><input id="chk-duck" type="checkbox"> Duck background sound when I speak</label>
+      </div>
+      <label class="slider"><span>Duck depth</span><input id="s-duck" type="range" min="0.2" max="0.95" step="0.05"><em id="v-duck"></em></label>
+      <div class="pane-title">Soundboard <span class="hint">Shift+1…8</span></div>
+      <label class="slider"><span>Volume</span><input id="s-sfxvol" type="range" min="0" max="1" step="0.05"><em id="v-sfxvol"></em></label>
+      <div id="sb-pads" class="sb-pads"></div>
+      <div class="tip">Pads synthesise locally and mix with your voice into the same output — OBS, tab-share, recordings and the virtual cable all hear them.</div>
+    </div>
+
+    <div class="pane" id="pane-studio" hidden>
+      <div class="pane-title">Stage link &amp; QR <span class="hint">open the clean stage on another device</span></div>
+      <div class="row">
+        <input id="stage-link-in" class="txt" readonly aria-label="Clean stage link">
+        <button id="btn-stage-copy" class="btn ghost" type="button">Copy</button>
+      </div>
+      <div class="row wrap">
+        <button id="btn-stage-open" class="btn ghost" type="button">Open stage</button>
+        <button id="btn-qr-toggle" class="btn ghost" type="button">Show QR</button>
+      </div>
+      <div id="qr-box" class="qr-box" hidden>
+        <canvas id="qr-stage" width="240" height="240"></canvas>
+        <div class="tip" id="qr-note">Scan with a phone camera or another PC to open the clean stage (link carries a signed session grant).</div>
+      </div>
+      <div class="pane-title">Voice output <span class="hint">send straight into a virtual cable</span></div>
+      <div class="field"><span>Output device</span>
+        <div class="row">
+          <select id="sel-out"><option value="">System default</option></select>
+          <button id="btn-out-refresh" class="btn ghost" type="button">Refresh</button>
+        </div>
+      </div>
+      <div class="row wrap">
+        <label class="check"><input id="chk-autocable" type="checkbox"> Auto-pick cable</label>
+        <label class="check"><input id="chk-monitor" type="checkbox"> Hear it locally</label>
+      </div>
+      <label class="slider" id="delay-wrap"><span>Lip-sync delay</span><input id="s-delay" type="range" min="0" max="300" step="5"><em id="v-delay">off</em></label>
+      <div class="pill" id="st-out">Output: system default</div>
+
+      <div class="pane-title">Browser call <span class="hint">no OBS, no cable</span></div>
+      <div class="row wrap">
+        <button id="btn-share" class="btn primary" type="button">Share tab + sound</button>
+        <button id="btn-share-stop" class="btn ghost" type="button">Stop share</button>
+      </div>
+      <div id="share-box" class="share-box" hidden>
+        <video id="share-preview" muted playsinline></video>
+        <div id="share-info" class="tip"></div>
+      </div>
+      <ol class="steps">
+        <li>Press <b>Share tab + sound</b> → pick <b>This tab</b> → turn on <b>Also share tab audio</b>.</li>
+        <li>In WhatsApp Web / Meet / Discord / Zoom Web: Present or Share → Chrome tab → this LiveFace tab.</li>
+        <li>The other side gets the swapped 16:9 stage and your changed voice + background sound in one click.</li>
+      </ol>
+
+      <div class="pane-title">Record clip <span class="hint">swapped video + changed voice</span></div>
+      <div class="row wrap">
+        <button id="btn-rec2" class="btn primary" type="button">● Record clip</button>
+        <a id="lnk-rec-dl" class="btn ghost" href="#" download hidden>Download</a>
+        <label class="row rec-fmt"><span>Format</span><select id="sel-rec-format"><option value="webm">WebM</option><option value="mp4">MP4 (if supported)</option></select></label>
+      </div>
+      <div id="rec-box" class="share-box" hidden>
+        <video id="rec-preview" controls playsinline muted hidden></video>
+        <div id="rec-info" class="tip"></div>
+      </div>
+      <div id="trim-box" class="trim-box" hidden>
+        <div class="row vid-seek-row"><span class="trim-lbl">Start</span><input id="trim-start" type="range" min="0" max="1000" step="5" value="0"><em id="trim-start-v">0:00</em></div>
+        <div class="row vid-seek-row"><span class="trim-lbl">End</span><input id="trim-end" type="range" min="0" max="1000" step="5" value="1000"><em id="trim-end-v">0:00</em></div>
+        <div class="row wrap">
+          <button id="btn-trim" class="btn primary" type="button">Trim &amp; save</button>
+          <span class="hint" id="trim-info"></span>
+        </div>
+      </div>
+      <div class="pane-title">Clips <span class="hint" id="clip-count">none yet</span></div>
+      <div id="clip-list" class="clip-list"></div>
+      <div class="tip">Records the clean 16:9 stage with the processed voice, soundboard and ambience mixed in. Press <b>R</b> anywhere to start or stop; the file downloads when you stop. Pick a clip, trim it with the sliders, and save a second copy.</div>
+
+      <div class="pane-title">OBS one-click <span class="hint">obs-websocket 5</span></div>
+      <div class="grid2">
+        <label class="field"><span>Host</span><input id="obs-host" class="txt" value="127.0.0.1" autocomplete="off"></label>
+        <label class="field"><span>Port</span><input id="obs-port" class="txt" value="4455" inputmode="numeric" autocomplete="off"></label>
+      </div>
+      <label class="field"><span>WebSocket password</span><input id="obs-pass" class="txt" type="password" autocomplete="off" placeholder="OBS → Tools → WebSocket Server Settings"></label>
+      <div class="row wrap">
+        <button id="btn-obs-setup" class="btn primary" type="button">Set up scene</button>
+        <button id="btn-obs-cam-on" class="btn ghost" type="button">Start Virtual Cam</button>
+      </div>
+      <div class="row wrap">
+        <button id="btn-obs-status" class="btn ghost" type="button">Check OBS</button>
+        <button id="btn-obs-cam-off" class="btn ghost" type="button">Stop Virtual Cam</button>
+        <a id="btn-obs-preset" class="btn ghost file" href="./api/obs/preset" download="LiveFace-scene.json">Preset file</a>
+      </div>
+      <div class="pill" id="st-obs">OBS: not checked</div>
+      <div class="tip">OBS → Tools → WebSocket Server Settings → tick <b>Enable WebSocket server</b> → Apply. Leave Host/Port/password empty-friendly: <b>Check OBS</b> reads OBS's own config, finds the right port and password by itself. <b>Set up scene</b> adds a 1920×1080 browser source of this app with its audio, fits it to the canvas and selects it; then press <b>Start Virtual Cam</b>. The preset file is the manual fallback (Scene Collection → Import).</div>
+    </div>
+  </aside>
+</main>
+
+<div id="help" class="modal" hidden>
+  <div class="card">
+    <button class="x" id="btn-help-close">×</button>
+    <h2>Call-ready in four steps</h2>
+    <ol class="steps">
+      <li><b>Start camera</b> (top left) and allow video + mic.</li>
+      <li>Pick a source face under <b>Face</b> — preset, your own photo, or snap one from the camera. <b>Space</b> toggles original / swapped, <b>H</b> gives a clean stage. Under <b>Face lock</b>, <b>Auto</b> follows your face; <b>Edit</b> shows a dashed fit outline and lets you size, stretch, move, tilt and flip the swap — drag / scroll / pinch the stage, arrow keys nudge (Shift = fine, <b>[</b> <b>]</b> tilt, <b>F</b> flip, <b>0</b> reset), or <b>Apply to all</b> faces.</li>
+      <li>Under <b>Output → Background</b> pick the scene the other side sees: real room, blurred room, green screen, one of 50+ indoor / office / public backdrops, or <b>Add background…</b> with your own photo. Right below it, <b>Background sound</b> switches a café, office, city, rain bed (and more) on or off.</li>
+      <li>Install <b>OBS Studio</b> (free). Add <b>Window Capture</b> of this window, then press <b>Start Virtual Camera</b>.</li>
+      <li>In WhatsApp Desktop choose Settings → Video → Camera → <b>OBS Virtual Camera</b>. The other side now sees the swapped face; expressions come from you.</li>
+    </ol>
+    <h3>Fastest: no OBS, no cable (browser calls)</h3>
+    <ol class="steps">
+      <li>Open <b>Studio → Share tab + sound</b>, pick <b>This tab</b> and tick <b>Also share tab audio</b>.</li>
+      <li>In WhatsApp Web, Meet, Discord or Zoom Web press Present / Share → Chrome tab → this tab.</li>
+    </ol>
+    <h3>OBS Virtual Camera (desktop apps)</h3>
+    <ol class="steps">
+      <li>OBS → Tools → <b>WebSocket Server Settings</b> → Enable WebSocket server, copy the password into <b>Studio</b>.</li>
+      <li>Press <b>Set up scene</b> → <b>Start Virtual Cam</b>; pick <b>OBS Virtual Camera</b> in WhatsApp Desktop.</li>
+    </ol>
+    <h3>Voice into the call</h3>
+    <ol class="steps">
+      <li><b>Studio → Output device</b>: a virtual cable (VB-CABLE, VoiceMeeter, BlackHole) is picked automatically once installed; "Hear it locally" lets you monitor it. Or skip cables with the tab-share above.</li>
+      <li>WhatsApp → Voice &amp; Video → Microphone → the cable's <b>Output</b> side (e.g. <b>CABLE Output</b>).</li>
+      <li>Use <b>Lip-sync delay</b> if the voice lands ahead of the lips, and <b>Lost face</b> under Output to choose what happens when tracking drops.</li>
+    </ol>
+    <h3>Save a look, record a clip</h3>
+    <ol class="steps">
+      <li><b>Looks</b> tab: name the current face + lock + voice + room + ambience and press <b>Save current</b>. Click a card to switch the whole setup in one click; <b>↻</b> overwrites it.</li>
+      <li><b>Record</b> (top bar) or <b>R</b>: saves the clean stage with your changed voice + ambience as a .webm clip and downloads it. The link and preview stay in <b>Studio → Record clip</b>.</li>
+      <li>Uploaded faces and backgrounds are stored in your browser's database, so they survive reloads even with many photos.</li>
+    </ol>
+    <div class="row wrap"><button id="btn-help-wizard" class="btn primary" type="button">Open the 4-step setup guide</button></div>
+    <p class="dim">Everything — face tracking, warping, voice DSP — runs locally in this browser. Nothing is uploaded.</p>
+  </div>
+</div>
+
+<div id="wizard" class="modal wiz" hidden>
+  <div class="card" role="dialog" aria-modal="true" aria-labelledby="wiz-title">
+    <button class="x" id="wiz-close" type="button" title="Skip guide">×</button>
+    <div class="wiz-head">
+      <div class="wiz-dots" id="wiz-dots"></div>
+      <span class="hint mono" id="wiz-count">1 / 4</span>
+    </div>
+    <h2 id="wiz-title">Start your camera</h2>
+    <p class="wiz-blurb" id="wiz-blurb"></p>
+    <div class="wiz-step" data-step="0">
+      <div class="row wrap">
+        <button id="wiz-cam" class="btn primary" type="button">Start camera</button>
+        <span class="pill" id="wiz-cam-state">camera off</span>
+      </div>
+      <div class="wiz-checks" id="wiz-checks"></div>
+      <div class="tip">Your camera, mic and face processing stay on this computer — nothing is uploaded.</div>
+    </div>
+    <div class="wiz-step" data-step="1" hidden>
+      <div id="wiz-faces" class="faces wiz-faces"></div>
+      <div class="row wrap">
+        <label class="btn ghost file">Add my photo…<input id="wiz-face-file" type="file" accept="image/*" hidden></label>
+        <span class="hint" id="wiz-face-name">No face picked yet</span>
+      </div>
+    </div>
+    <div class="wiz-step" data-step="2" hidden>
+      <div class="pane-title">Voice</div>
+      <div id="wiz-voices" class="voices"></div>
+      <div class="pane-title">Background</div>
+      <div id="wiz-bgs" class="wiz-bgs"></div>
+    </div>
+    <div class="wiz-step" data-step="3" hidden>
+      <div class="wiz-cards">
+        <div class="wiz-card">
+          <b>OBS Virtual Camera</b>
+          <span class="tip">WhatsApp Desktop, Zoom, Teams, Discord.</span>
+          <div class="row wrap"><button id="wiz-obs-setup" class="btn primary" type="button">Set up scene</button><button id="wiz-obs-cam" class="btn ghost" type="button">Start Virtual Cam</button></div>
+          <div class="tip" id="wiz-obs-state">Not checked yet — OBS needs WebSocket enabled (see Studio).</div>
+        </div>
+        <div class="wiz-card">
+          <b>Browser call</b>
+          <span class="tip">WhatsApp Web, Meet, Discord — share this tab with sound.</span>
+          <div class="row wrap"><button id="wiz-share" class="btn ghost" type="button">Share tab + sound</button></div>
+        </div>
+        <div class="wiz-card">
+          <b>Record a clip</b>
+          <span class="tip">Save a WebM of the stage with your changed voice.</span>
+          <div class="row wrap"><button id="wiz-rec" class="btn ghost" type="button">● Record clip</button></div>
+        </div>
+      </div>
+      <div class="tip" id="wiz-summary"></div>
+    </div>
+    <div class="wiz-foot">
+      <button id="wiz-skip" class="btn ghost" type="button">Skip</button>
+      <button id="wiz-back" class="btn ghost" type="button">Back</button>
+      <button id="wiz-next" class="btn primary" type="button">Next</button>
+    </div>
+  </div>
+</div>
+
+<video id="video" playsinline muted hidden></video>
+<script type="module" src="./app.js"></script>
+</body>
+</html>

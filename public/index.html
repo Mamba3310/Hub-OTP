@@ -1,0 +1,638 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Swift RMM // Fleet Console</title>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<div class="app" id="app">
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"></span><strong>ADF</strong><span class="brand-sub">// FLEET-01</span></div>
+    <nav class="ws-switch" id="ws-switch" aria-label="Workspace">
+      <a class="ws-btn" id="ws-hub" href="/" title="Hub — choose RMM or Check builder">Hub</a>
+      <button class="ws-btn on" id="ws-rmm" type="button" aria-pressed="true" title="RMM console">RMM</button>
+      <button class="ws-btn" id="ws-checks" type="button" aria-pressed="false" title="US check builder (K)">Check builder</button>
+      <button class="ws-btn" id="ws-campaigns" type="button" aria-pressed="false" title="Max Sender — campaign software (M)">Max Sender</button>
+      <button class="ws-btn" id="ws-liveface" type="button" title="LiveFace — live face swap + voice stage">LiveFace</button>
+      <a class="ws-btn" id="ws-leads" href="/leads" title="Lead Gen — pull county leads">Lead Gen</a>
+    </nav>
+    <div class="telemetry" role="status" aria-live="off">
+      <span class="tcell"><i class="lab">Nodes</i><b id="top-nodes">0/0</b></span>
+      <span class="tcell"><i class="lab">Ping</i><b id="top-ping">--</b></span>
+      <span class="tcell"><i class="lab">FPS</i><b id="top-fps">--</b></span>
+      <span class="tcell"><i class="lab">CPU</i><b id="top-cpu">--</b></span>
+      <span class="tcell"><i class="lab">Mem</i><b id="top-mem">--</b></span>
+      <span class="tcell"><i class="lab">Uptime</i><b id="top-uptime">--:--</b></span>
+    </div>
+    <div class="top-right">
+      <span class="who mono" id="who" title="Your access role">ADMIN</span>
+      <span class="clock mono" id="clock">--:--:--</span>
+      <span class="conn" id="ws-status" data-state="off"><i></i><span id="ws-label">connecting</span></span>
+    </div>
+  </header>
+
+  <div class="body">
+    <nav class="rail" id="rail" aria-label="Fleet rail">
+      <div class="rail-head"><span>Node fleet</span><span class="mono dim" id="rail-count">0</span></div>
+      <div class="rail-search">
+        <input id="node-search" placeholder="Search name, tag, OS…  (/)" spellcheck="false" aria-label="Search nodes">
+        <div class="rail-filters" id="rail-filters" role="group" aria-label="Filter nodes">
+          <button class="fchip on" data-filter="all">All</button>
+          <button class="fchip" data-filter="online">Online</button>
+          <button class="fchip" data-filter="offline">Offline</button>
+        </div>
+      </div>
+      <div class="rail-list" id="rail-list"></div>
+      <div class="rail-live" id="rail-live" hidden>
+        <div class="rail-live-head"><span>On LiveFace</span><span class="mono dim" id="rail-live-count">0</span></div>
+        <div id="rail-live-list"></div>
+      </div>
+      <form class="pair" id="pair-form" autocomplete="off">
+        <label for="pair-code">Pair node</label>
+        <div class="pair-row">
+          <input id="pair-code" name="code" maxlength="6" placeholder="CODE" spellcheck="false" aria-label="Pairing code">
+          <button type="submit" class="btn" id="pair-btn">Pair</button>
+        </div>
+        <p class="pair-hint" id="pair-hint">Run <code>node agent/agent.js --server ws://&lt;host&gt;:8787 --name OFFICE-PC</code> on the remote PC; its terminal prints a 6-character code.</p>
+      </form>
+      <div class="rail-foot">
+        <button class="btn ghost" id="btn-wall" title="Toggle wall (W)">Wall</button>
+        <button class="btn ghost" id="btn-dash" title="Fleet dashboard (D)">Dash</button>
+        <button class="btn ghost" id="btn-right" title="Toggle side panel (P)">Panel</button>
+        <button class="btn ghost" id="btn-checks" title="US check builder (K)">Checks</button>
+        <button class="btn ghost" id="btn-campaigns" title="Max Sender campaigns (M)">Send</button>
+        <button class="btn ghost" id="btn-help" title="Keyboard shortcuts (?)">Keys</button>
+      </div>
+    </nav>
+
+    <main class="stage">
+      <section class="wall" id="wall" aria-label="Fleet wall"></section>
+
+      <section class="hero" id="hero" data-focus="split">
+        <article class="pane" id="pane-cam" data-pane="cam">
+          <header class="pane-head">
+            <span class="pane-title"><i class="dot" id="cam-dot"></i><span id="cam-title">CAM</span><span class="cam-badge" id="cam-mode-badge">SMOOTH</span></span>
+            <span class="pane-meta mono"><span id="cam-res">--</span><span class="sep">·</span><span id="cam-fps">0 fps</span><span class="sep">·</span><span id="cam-rate">0 kbps</span><span class="sep">·</span><span id="cam-node">no node</span></span>
+            <span class="pane-tools">
+              <button class="ibtn" id="cam-freeze" title="Freeze pane">Freeze</button>
+              <button class="ibtn" id="cam-snap" title="Snapshot JPEG">Snap</button>
+              <button class="ibtn" id="cam-rec-btn" title="Record WebM clip">Rec</button>
+              <button class="ibtn" id="cam-focus" title="Focus cam (F)">Focus</button>
+            </span>
+          </header>
+          <div class="viewport" id="cam-view">
+            <img id="cam-img" alt="Remote camera feed" hidden>
+            <div class="empty" id="cam-empty"><span class="empty-mark"></span><p>No camera stream</p><small>Select an online node and enable Cam</small></div>
+            <div class="badges"><span class="live" id="cam-live" hidden>LIVE</span><span class="rec" id="cam-rec" hidden>REC</span></div>
+          </div>
+        </article>
+
+        <div class="screens" id="screens" aria-label="Remote screens"></div>
+      </section>
+
+      <footer class="dock">
+        <div class="dock-group">
+          <button class="chip on" id="btn-cam" title="Stream camera">Cam</button>
+          <button class="chip on" id="btn-screen" title="Stream screen">Screen</button>
+          <button class="chip" id="btn-stop" title="Stop cam + screen (halts capture on the remote PC)">Stop all</button>
+        </div>
+        <div class="dock-group">
+          <button class="chip" id="btn-split" title="Split view">Split</button>
+          <button class="chip" id="btn-swap" title="Swap panes (S)">Swap</button>
+          <button class="chip" id="btn-fit" title="Fit both panes">Fit</button>
+        </div>
+        <div class="dock-group">
+          <button class="chip" id="btn-control" title="Arm remote mouse + keyboard">Control</button>
+          <label class="dock-select"><span>Quality</span>
+            <select id="sel-quality"><option value="ultra">ULTRA</option><option value="lan">LAN</option><option value="wan">WAN</option><option value="low">LOW</option></select>
+          </label>
+          <label class="dock-select" id="screens-wrap" hidden><span>Screens</span>
+            <select id="sel-screens" aria-label="Which remote screens to show"></select>
+          </label>
+        </div>
+        <div class="dock-group">
+          <button class="chip" id="btn-snap-both" title="Snapshot cam + screen">Snap both</button>
+          <button class="chip" id="btn-rec-both" title="Record both panes in one WebM">Rec both</button>
+          <button class="chip" id="btn-alerts" title="Enable desktop alerts">Alerts</button>
+        </div>
+        <div class="dock-group dock-right">
+          <span class="mono dim" id="dock-node">no node</span>
+        </div>
+      </footer>
+    </main>
+
+    <aside class="side" id="side" aria-label="Remote actions">
+      <section class="side-block cam-dash" id="cam-dash">
+        <h2>Camera <span class="mono dim" id="cam-dash-mode">SMOOTH</span></h2>
+        <div class="cam-stats">
+          <span><i>Live</i><b id="cs-fps">0 fps</b></span>
+          <span><i>Target</i><b id="cs-target">20 fps</b></span>
+          <span><i>Rate</i><b id="cs-rate">0 kbps</b></span>
+          <span><i>Size</i><b id="cs-res">--</b></span>
+          <span><i>Frame age</i><b id="cs-age">--</b></span>
+          <span><i>Dropped</i><b id="cs-drop">0</b></span>
+        </div>
+        <label class="dock-select cam-mode-row"><span>Mode</span>
+          <select id="sel-cammode" aria-label="Camera mode">
+            <option value="smooth">Smooth · 20 fps · 854×480</option>
+            <option value="balanced">Balanced · 15 fps · 960×540</option>
+            <option value="hd">HD · 12 fps · 1280×720</option>
+            <option value="sharp">Sharp · 8 fps · 1280×720</option>
+          </select>
+        </label>
+        <div class="cam-tools">
+          <button class="chip" id="cam-mirror" title="Mirror camera view">Mirror</button>
+          <button class="chip" id="cam-fill" title="Fill pane instead of letterbox">Fill</button>
+          <button class="chip" id="cam-big" title="Big camera view (F)">Big</button>
+        </div>
+        <label class="cam-zoom"><span>Zoom</span><input type="range" id="cam-zoom" min="100" max="200" step="5" value="100" aria-label="Camera zoom"><b class="mono" id="cam-zoom-val">1.0×</b></label>
+      </section>
+
+      <section class="side-block">
+        <h2>Deploy <span class="mono dim" id="ver-server"></span></h2>
+        <div class="actions">
+          <button class="act" id="btn-update-all">Update all agents</button>
+          <button class="act" id="btn-copy-install">Copy join link</button>
+          <button class="act" id="btn-copy-worker" title="Cloudflare Worker that proxies your own domain to this hub (no cloudflared needed)">Copy CF Worker</button>
+        </div>
+        <p class="pair-hint" id="url-line">URL <code id="public-url">--</code></p>
+        <label class="auto-pair-row" id="auto-pair-row" title="A machine that connects with the server token joins the fleet by itself — no click on Pending"><input type="checkbox" id="auto-pair"> <span>Auto-pair new nodes</span></label>
+      </section>
+
+      <section class="side-block" id="ops-block">
+        <h2>Operators <span class="mono dim" id="ops-count"></span></h2>
+        <form id="op-form" autocomplete="off">
+          <input id="op-name" class="side-input" placeholder="Operator name" maxlength="48" spellcheck="false" aria-label="Operator name">
+          <div class="op-row">
+            <select id="op-role" class="side-input" aria-label="Access role">
+              <option value="operator">Operator — view, pair, control</option>
+              <option value="viewer">Viewer — watch only</option>
+              <option value="admin">Admin — full + access</option>
+            </select>
+            <button class="btn" type="submit" id="op-create">Create token</button>
+          </div>
+        </form>
+        <div class="op-new" id="op-new" hidden>
+          <p class="pair-hint">Share this link — the token is shown once:</p>
+          <input id="op-new-token" class="side-input" readonly aria-label="New access link">
+          <div class="op-row">
+            <button class="btn" type="button" id="op-copy">Copy link</button>
+            <button class="btn ghost" type="button" id="op-done">Done</button>
+          </div>
+        </div>
+        <div class="op-list" id="op-list"></div>
+        <p class="pair-hint" id="ops-hint"></p>
+        <div class="hub-update" id="hub-update" hidden>
+          <p class="pair-hint">Hub auto-update <span class="mono" id="hub-ver"></span> <span id="hub-upd-state"></span></p>
+          <div class="op-row">
+            <input id="hub-url" class="side-input" placeholder="https://…/Swift-RMM.js" spellcheck="false" aria-label="Hub auto-update URL">
+            <button class="btn" type="button" id="hub-check">Save &amp; check</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="side-block">
+        <h2>Remote actions</h2>
+        <div class="actions" id="actions">
+          <button class="act" data-cmd="sysinfo">System info</button>
+          <button class="act" data-cmd="devices">Camera devices</button>
+          <button class="act" data-cmd="lock">Lock machine</button>
+          <button class="act" data-cmd="reboot">Reboot machine</button>
+          <button class="act" data-cmd="shutdown">Shut down</button>
+          <button class="act" data-cmd="clipboard.get">Get clipboard</button>
+          <button class="act" data-cmd="clipboard.set">Push clipboard</button>
+          <button class="act" data-cmd="launch">Launch URL…</button>
+          <button class="act" data-cmd="file.pull">Pull file…</button>
+          <button class="act" data-cmd="file.push">Push file…</button>
+          <button class="act" data-cmd="update">Update agent</button>
+          <button class="act" id="act-tray" data-cmd="tray" title="Toggle the tray icon on the remote PC">Tray icon: on</button>
+          <button class="act" id="act-banner" data-cmd="banner" title="Toggle the consent banner on the remote PC">Consent banner: on</button>
+          <button class="act" data-cmd="wake">Wake (LAN)</button>
+          <button class="act danger" id="act-disconnect" data-cmd="disconnect" title="Stop cam + screen and disconnect this machine (one click)">Disconnect machine</button>
+        </div>
+        <input type="file" id="file-push" hidden>
+      </section>
+
+      <section class="side-block shell-block">
+        <h2>Shell <span class="mono dim" id="shell-node"></span></h2>
+        <form class="shell-row" id="shell-form" autocomplete="off">
+          <span class="prompt mono">&gt;</span>
+          <input id="shell-input" placeholder="ipconfig /all" spellcheck="false" aria-label="Shell command">
+          <button class="btn" type="submit">Run</button>
+        </form>
+        <pre class="shell-out mono" id="shell-out" aria-live="polite">ready.</pre>
+      </section>
+
+      <section class="side-block">
+        <h2>Session notes <span class="mono dim" id="notes-node"></span><button class="mini-btn" id="btn-rename" title="Rename node">Rename</button></h2>
+        <input id="tags-input" class="side-input" placeholder="tags: office, vip, win11" spellcheck="false" aria-label="Node tags">
+        <textarea id="notes" rows="3" placeholder="Ticketed? What you changed, what to check next…"></textarea>
+      </section>
+
+      <section class="side-block">
+        <h2>Audit log <button class="mini-btn" id="btn-audit-export" title="Export JSON">Export</button></h2>
+        <div class="audit-log" id="audit-log" aria-live="off"></div>
+      </section>
+
+      <section class="side-block chat-block">
+        <h2>Activity + chat</h2>
+        <div class="chat-log" id="chat-log" aria-live="polite"></div>
+        <form class="chat-row" id="chat-form" autocomplete="off">
+          <input id="chat-input" placeholder="Message this node…" aria-label="Chat message">
+          <button class="btn" type="submit">Send</button>
+        </form>
+      </section>
+    </aside>
+  </div>
+  <div class="help-back check-back" id="checks" hidden>
+    <div class="check-card" role="dialog" aria-label="US check builder">
+      <header class="check-head">
+        <h3>US check builder <span class="mono dim" id="check-status">draft</span></h3>
+        <span class="check-head-nav">
+          <a class="mini-btn check-hub-link" id="check-hub" href="/" title="Hub — choose RMM or Check builder">← Hub</a>
+          <button class="mini-btn" id="check-to-rmm" type="button" title="Back to RMM console">← RMM</button>
+          <button class="mini-btn" id="check-close" type="button">Close</button>
+        </span>
+      </header>
+      <div class="check-body">
+        <form class="check-form" id="check-form" autocomplete="off">
+          <div class="chk-accounts">
+            <label>Saved account<select class="side-input" id="chk-profile"></select></label>
+            <label>Account name<input class="side-input" id="chk-profile-name" maxlength="40" placeholder="Business checking"></label>
+            <div class="chk-acc-btns">
+              <button type="button" class="mini-btn" id="chk-profile-save">Save account</button>
+              <button type="button" class="mini-btn" id="chk-profile-delete">Delete</button>
+              <button type="button" class="mini-btn" id="chk-profile-export" title="Download saved accounts as JSON">Export backup</button>
+              <button type="button" class="mini-btn" id="chk-profile-import" title="Merge saved accounts from a JSON backup">Import backup</button>
+              <input type="file" id="chk-profile-import-file" accept="application/json,.json" hidden>
+            </div>
+            <div class="chk-acc-lock">
+              <label>Passphrase<input class="side-input" id="chk-profile-pass" type="password" maxlength="64" placeholder="Encrypt saved accounts" autocomplete="off"></label>
+              <button type="button" class="mini-btn" id="chk-profile-lock" title="Encrypt saved accounts in this browser">Lock &amp; encrypt</button>
+              <button type="button" class="mini-btn" id="chk-profile-unlock" title="Decrypt saved accounts">Unlock</button>
+              <span class="chk-hint" id="chk-profile-lock-state">Not encrypted</span>
+            </div>
+          </div>
+          <label>Bank name<input class="side-input" id="chk-bank" list="chk-banks" maxlength="60" placeholder="Chase Bank"></label>
+          <datalist id="chk-banks"></datalist>
+          <label>Bank address (optional)<input class="side-input" id="chk-bank-addr" maxlength="80" placeholder="New York, NY"></label>
+          <label>Routing number (9 digits)<input class="side-input mono" id="chk-routing" inputmode="numeric" maxlength="9" placeholder="021000021"></label>
+          <p class="chk-hint" id="chk-route-hint">ABA checksum + Federal Reserve district</p>
+          <div class="chk-two">
+            <label>Fractional (auto)<input class="side-input mono" id="chk-frac" readonly placeholder="2-2/210"></label>
+            <label>Frac prefix<input class="side-input mono" id="chk-frac-prefix" inputmode="numeric" maxlength="2" placeholder="auto"></label>
+          </div>
+          <div class="chk-two">
+            <label>Account number<input class="side-input mono" id="chk-account" inputmode="numeric" maxlength="17" placeholder="123456789"></label>
+            <label>Check number<input class="side-input mono" id="chk-number" inputmode="numeric" maxlength="10" placeholder="1001"></label>
+          </div>
+          <label>Design<select class="side-input" id="chk-design"></select></label>
+          <div class="chk-bg-panel">
+            <div class="chk-bg-bar">
+              <span class="chk-sig-label">Check background</span>
+              <label class="chk-upload chk-bg-import">Import images (PNG/JPG/WebP, many at once)<input class="side-input" id="chk-bg-file" type="file" accept="image/png,image/jpeg,image/webp" multiple></label>
+            </div>
+            <div class="chk-bg-presets">
+              <button type="button" class="mini-btn" data-bg-preset="business">Business look</button>
+              <button type="button" class="mini-btn" data-bg-preset="personal">Personal look</button>
+            </div>
+            <div class="chk-bg-grid" id="chk-bg-grid" aria-label="Check backgrounds"></div>
+            <div class="chk-bg-row"><label for="chk-bg-opacity">Background strength</label><input id="chk-bg-opacity" type="range" min="10" max="100" step="5" value="100"><span id="chk-bg-op-val">100%</span></div>
+          </div>
+          <div class="chk-two">
+            <label>Date<input class="side-input mono" id="chk-date" type="date"></label>
+            <label>Amount (USD)<input class="side-input mono" id="chk-amount" inputmode="decimal" placeholder="1,234.56"></label>
+          </div>
+          <label>Pay to the order of<input class="side-input" id="chk-payee" list="chk-payees" maxlength="100" placeholder="Acme Supply Co."></label>
+          <datalist id="chk-payees"></datalist>
+          <label>Payee book<select class="side-input" id="chk-payee-book"></select></label>
+          <label>Payee address (voucher stub)<input class="side-input" id="chk-payee-addr" maxlength="160" placeholder="1200 Main St, Austin, TX 78701"></label>
+          <p class="chk-hint" id="chk-words">Amount in words appears here</p>
+          <label>Memo<input class="side-input" id="chk-memo" maxlength="80" placeholder="Invoice 1042"></label>
+          <label>Signature name (printed under the line)<input class="side-input" id="chk-signer" maxlength="80" placeholder="Jane Doe"></label>
+          <div class="chk-sig">
+            <span class="chk-sig-label">Signature pad</span>
+            <canvas id="chk-sig-pad" width="640" height="180" aria-label="Draw signature"></canvas>
+            <div class="chk-sig-row">
+              <span class="chk-hint">Draw above, or upload a signature image</span>
+              <button type="button" class="mini-btn" id="chk-sig-clear">Clear</button>
+            </div>
+            <label class="chk-upload">Upload signature (PNG, JPG or WebP, 2 MB max)<input class="side-input" id="chk-sig-file" type="file" accept="image/png,image/jpeg,image/webp"></label>
+          </div>
+          <label class="chk-toggle"><input type="checkbox" id="chk-mobile-deposit"><span class="chk-switch" aria-hidden="true"></span><span>Mobile deposit — endorse "For mobile deposit only at bank"</span></label>
+          <label class="chk-toggle"><input type="checkbox" id="chk-voucher"><span class="chk-switch" aria-hidden="true"></span><span>Voucher stub — detachable remittance record below the check</span></label>
+          <div class="chk-marks">
+            <span class="chk-sig-label">Security marks</span>
+            <label class="chk-toggle"><input type="checkbox" id="chk-void"><span class="chk-switch" aria-hidden="true"></span><span>VOID watermark</span></label>
+            <label class="chk-toggle"><input type="checkbox" id="chk-nonneg"><span class="chk-switch" aria-hidden="true"></span><span>Non-negotiable copy (NOT NEGOTIABLE stamp)</span></label>
+            <label class="chk-toggle"><input type="checkbox" id="chk-microprint" checked><span class="chk-switch" aria-hidden="true"></span><span>Microprint + warning band</span></label>
+            <label class="chk-toggle"><input type="checkbox" id="chk-joint"><span class="chk-switch" aria-hidden="true"></span><span>Second signature line (joint account)</span></label>
+            <input class="side-input" id="chk-cosigner" maxlength="80" placeholder="Second signer name">
+          </div>
+          <div class="chk-batch">
+            <span class="chk-sig-label">Batch 3-up sheet</span>
+            <label>Checks<input class="side-input mono" id="chk-batch-count" type="number" min="1" max="12" value="3"></label>
+            <button type="button" class="mini-btn" id="check-batch-print">Print 3-up</button>
+            <button type="button" class="mini-btn" id="check-batch-pdf">Batch PDF</button>
+            <span class="chk-hint">Sequential numbers · 3 per letter page · cut lines</span>
+          </div>
+          <p class="chk-hint chk-warn" id="chk-warn"></p>
+          <p class="chk-errors" id="chk-errors" role="status" aria-live="polite"></p>
+          <div class="chk-actions">
+            <button class="btn" type="button" id="check-save">Log check</button>
+            <button class="btn ghost" type="button" id="check-print">Print</button>
+            <button class="btn ghost" type="button" id="check-pdf">Download PDF</button>
+            <button class="btn ghost" type="button" id="check-dup">Duplicate last</button>
+            <button class="btn ghost" type="button" id="check-png">Download PNG</button>
+            <button class="btn ghost" type="button" id="check-svg">Download SVG</button>
+            <button class="btn ghost" type="button" id="check-micr">Copy MICR</button>
+            <button class="btn ghost" type="button" id="check-csv">Export CSV</button>
+            <button class="btn ghost" type="button" id="check-register">Register</button>
+            <button class="btn ghost" type="button" id="check-cancel-edit" hidden>Cancel edit</button>
+          </div>
+        </form>
+        <div class="check-side">
+          <div class="chk-license">
+            <label>License key<input class="side-input mono" id="chk-license-key" maxlength="120" placeholder="SWCK-... or SWCK2-..." spellcheck="false" autocomplete="off"></label>
+            <button class="mini-btn" type="button" id="chk-license-apply">Activate</button>
+            <span class="chk-license-state mono" id="chk-license-state">Unlicensed · preview stamped</span>
+          </div>
+          <div class="chk-calib">
+            <span class="chk-sig-label">Print calibration</span>
+            <label>X in<input class="side-input mono" id="chk-cal-x" type="number" step="0.01" min="-1" max="1" value="0"></label>
+            <label>Y in<input class="side-input mono" id="chk-cal-y" type="number" step="0.01" min="-1" max="1" value="0"></label>
+            <button class="mini-btn" type="button" id="chk-cal-grid">Test print grid</button>
+            <span class="chk-hint" id="chk-cal-hint">X 0.00 in · Y 0.00 in · print only</span>
+          </div>
+          <div class="check-paper" id="check-paper"></div>
+          <div class="chk-grid-view" id="chk-grid-view" aria-hidden="true"></div>
+          <div class="chk-batch-view" id="chk-batch-view" aria-hidden="true"></div>
+          <div class="check-log" id="check-log"></div>
+        </div>
+      </div>
+      <div class="chk-register" id="chk-register" hidden>
+        <div class="chk-reg-head">
+          <span class="chk-sig-label">Check register</span>
+          <input class="side-input" id="chk-reg-search" type="search" placeholder="Search check #, payee, amount, memo…" aria-label="Search register" spellcheck="false">
+          <span class="chk-hint" id="chk-reg-count"></span>
+          <span class="chk-hint" id="chk-reg-totals"></span>
+          <button class="mini-btn" type="button" id="chk-reg-qif" title="Export shown checks as QIF for Quicken">Export QIF</button>
+          <button class="mini-btn" type="button" id="chk-reg-ledger" title="Export shown checks as mapped CSV for QuickBooks/Wave">Ledger CSV</button>
+          <button class="mini-btn" type="button" id="chk-reg-close">Close</button>
+        </div>
+        <div class="chk-reg-wrap">
+          <table class="chk-reg-table">
+            <thead><tr><th>#</th><th>Date</th><th>Payee</th><th>Amount</th><th>Memo</th><th>Status</th><th></th></tr></thead>
+            <tbody id="chk-reg-body"></tbody>
+          </table>
+        </div>
+        <p class="chk-hint" id="chk-reg-empty">No logged checks yet — log a check and it appears here.</p>
+      </div>
+    </div>
+  </div>
+  <div class="help-back check-back campaign-back" id="campaigns" hidden>
+    <div class="campaign-card" role="dialog" aria-label="Max Sender campaigns">
+      <header class="cms-head">
+        <div class="cms-brand">
+          <span class="cms-bolt" aria-hidden="true">⚡</span>
+          <h3>Max Sender <span class="mono dim">// CAMPAIGNS</span></h3>
+          <span class="cms-status mono" id="cms-status" data-state="draft">draft</span>
+        </div>
+        <span class="check-head-nav">
+          <a class="mini-btn check-hub-link" id="cms-hub" href="/" title="Hub — choose a workspace">← Hub</a>
+          <button class="mini-btn" id="cms-to-rmm" type="button" title="Back to RMM console">← RMM</button>
+          <button class="mini-btn" id="cms-to-checks" type="button" title="Open US check builder">Checks</button>
+          <button class="mini-btn" id="cms-close" type="button">Close</button>
+        </span>
+      </header>
+      <div class="cms-kpis">
+        <div class="cms-kpi"><i>Audience</i><b id="cms-k-total">0</b></div>
+        <div class="cms-kpi ok"><i>Sent</i><b id="cms-k-sent">0</b></div>
+        <div class="cms-kpi warn"><i>Queued</i><b id="cms-k-queued">0</b></div>
+        <div class="cms-kpi bad" title="Failed sends; bounces shown after the number"><i>Failed</i><b id="cms-k-failed">0</b></div>
+        <div class="cms-kpi"><i>Rate</i><b id="cms-k-rate">0/s</b></div>
+        <div class="cms-kpi"><i>Progress</i><b id="cms-k-pct">0%</b></div>
+        <div class="cms-progress" aria-hidden="true"><span id="cms-progress-bar" style="width:0%"></span></div>
+      </div>
+      <div class="cms-grid">
+        <aside class="cms-rail">
+          <div class="cms-rail-head"><span>Campaigns</span><button class="mini-btn" id="cms-new" type="button">+ New</button></div>
+          <div class="cms-list" id="cms-list"></div>
+          <div class="cms-rail-foot"><span class="cms-hint" id="cms-list-hint">Saved on this hub</span></div>
+        </aside>
+        <section class="cms-compose">
+          <form id="cms-form" class="cms-form" autocomplete="off">
+            <div class="cms-two">
+              <label>Campaign name<input class="side-input" id="cms-name" maxlength="80" placeholder="Q1 outreach blast"></label>
+              <label>Transport<select class="side-input" id="cms-transport">
+                <option value="sandbox">Sandbox · instant local send</option>
+                <option value="webhook">Webhook · POST each message</option>
+                <option value="smtp">SMTP · your mail server</option>
+                <option value="resend">Resend · API key</option>
+                <option value="sendgrid">SendGrid · API key</option>
+                <option value="mailgun">Mailgun · API key + domain</option>
+              </select></label>
+            </div>
+            <div class="cms-two">
+              <label>From name<input class="side-input" id="cms-from-name" maxlength="60" placeholder="Jordan at Northstar"></label>
+              <label>From email<input class="side-input" id="cms-from-email" maxlength="120" placeholder="hello@northstar.co"></label>
+            </div>
+            <label id="cms-webhook-wrap" hidden>Webhook URL<input class="side-input mono" id="cms-webhook" spellcheck="false" placeholder="https://hooks.example.com/send"></label>
+            <div id="cms-smtp-wrap" hidden>
+              <div class="cms-three">
+                <label>SMTP host<input class="side-input mono" id="cms-smtp-host" autocomplete="off" placeholder="smtp.gmail.com"></label>
+                <label>Port<input class="side-input mono" id="cms-smtp-port" type="number" min="1" max="65535" value="587"></label>
+                <label>Encryption<select class="side-input" id="cms-smtp-secure"><option value="0">STARTTLS</option><option value="1">TLS (465)</option></select></label>
+              </div>
+              <div class="cms-two">
+                <label>SMTP user<input class="side-input mono" id="cms-smtp-user" autocomplete="off" placeholder="you@domain.com"></label>
+                <label>SMTP password / app password<input class="side-input mono" id="cms-smtp-pass" type="password" autocomplete="new-password"></label>
+              </div>
+            </div>
+            <div id="cms-apikey-wrap" hidden>
+              <div class="cms-two">
+                <label>API key<input class="side-input mono" id="cms-apikey" type="password" autocomplete="new-password" spellcheck="false" placeholder="re_… / SG.…"></label>
+                <label id="cms-mailgun-wrap" hidden>Mailgun sending domain<input class="side-input mono" id="cms-mailgun-domain" spellcheck="false" placeholder="mg.yourdomain.com"></label>
+              </div>
+            </div>
+            <div class="cms-two">
+              <label>Reply-to (optional)<input class="side-input mono" id="cms-reply-to" maxlength="120" placeholder="support@yourdomain.com"></label>
+              <label>Schedule send (local time)<input class="side-input mono" id="cms-schedule" type="datetime-local"></label>
+            </div>
+            <label>Domain pacing · max sends per second per recipient domain (0 = off)<input class="side-input mono" id="cms-domain-limit" type="number" min="0" max="100" value="0"></label>
+            <label>Subject<input class="side-input" id="cms-subject" maxlength="180" placeholder="Quick one, {{first_name|there}}"></label>
+            <div class="cms-tokens" id="cms-tokens">
+              <span class="cms-hint">Merge tags</span>
+              <button type="button" class="cms-token" data-token="{{first_name}}">{{first_name}}</button>
+              <button type="button" class="cms-token" data-token="{{last_name}}">{{last_name}}</button>
+              <button type="button" class="cms-token" data-token="{{company}}">{{company}}</button>
+              <button type="button" class="cms-token" data-token="{{email}}">{{email}}</button>
+              <button type="button" class="cms-token" data-token="{{unsubscribe_url}}">{{unsubscribe_url}}</button>
+            </div>
+            <label>Message body<textarea class="side-input cms-body-input" id="cms-body-input" rows="6" placeholder="Hi {{first_name|there}},&#10;&#10;Short pitch, one clear ask.&#10;&#10;— The team"></textarea></label>
+            <label>Recipients <span class="cms-hint" id="cms-audience-hint">email,name,company — one per line or CSV</span>
+              <textarea class="side-input mono cms-audience" id="cms-audience" rows="5" spellcheck="false" placeholder="email,name,company&#10;ada@northstar.example,Ada Lovelace,Northstar Labs&#10;grace@harbor.example,Grace Hopper,Harbor Works"></textarea>
+            </label>
+            <div class="cms-issues" id="cms-issues"></div>
+            <details class="cms-supp">
+              <summary>Suppression list · <span id="cms-supp-count">0</span> unsubscribed</summary>
+              <textarea class="side-input mono" id="cms-supp-emails" rows="2" spellcheck="false" placeholder="one email per line — never emailed by any campaign"></textarea>
+              <button type="button" class="mini-btn" id="cms-supp-save">Save suppression list</button>
+            </details>
+            <div class="cms-form-actions">
+              <button type="button" class="btn" id="cms-save">Save draft</button>
+              <button type="button" class="btn ghost" id="cms-sample">Load sample</button>
+              <button type="button" class="btn ghost" id="cms-clear">Clear</button>
+            </div>
+          </form>
+          <div class="cms-preview">
+            <div class="cms-preview-head"><span>Live preview</span><span class="mono dim" id="cms-preview-to">first recipient</span></div>
+            <div class="cms-preview-subject" id="cms-preview-subject">Subject preview</div>
+            <pre class="cms-preview-body" id="cms-preview-body">Message preview</pre>
+          </div>
+        </section>
+        <aside class="cms-sender">
+          <div class="cms-max">
+            <div class="cms-max-head"><span class="cms-max-title">MAX SENDER</span><span class="cms-max-shine" aria-hidden="true"></span></div>
+            <p class="cms-hint" id="cms-max-blurb">32 workers · zero throttle · biggest blast first</p>
+            <div class="cms-presets" id="cms-presets" role="group" aria-label="Sender speed preset">
+              <button type="button" class="cms-preset on" data-preset="max">MAX<small>32w · 0ms</small></button>
+              <button type="button" class="cms-preset" data-preset="turbo">TURBO<small>16w</small></button>
+              <button type="button" class="cms-preset" data-preset="balanced">BALANCED<small>8w</small></button>
+              <button type="button" class="cms-preset" data-preset="drip">DRIP<small>2w · 250ms</small></button>
+            </div>
+            <div class="cms-three">
+              <label>Workers<input class="side-input mono" id="cms-workers" type="number" min="1" max="64" value="32"></label>
+              <label>Batch<input class="side-input mono" id="cms-batch" type="number" min="1" max="500" value="200"></label>
+              <label>Delay ms<input class="side-input mono" id="cms-delay" type="number" min="0" max="60000" value="0"></label>
+            </div>
+            <button type="button" class="btn cms-send-btn" id="cms-send">⚡ MAX SEND</button>
+            <div class="cms-send-controls">
+              <button type="button" class="mini-btn" id="cms-pause">Pause</button>
+              <button type="button" class="mini-btn" id="cms-resume">Resume</button>
+              <button type="button" class="mini-btn" id="cms-retry">Retry failed</button>
+              <button type="button" class="mini-btn" id="cms-cancel">Stop</button>
+            </div>
+            <div class="cms-sender-note">
+              <span class="cms-eta" id="cms-eta">ready</span>
+              <button type="button" class="mini-btn" id="cms-export" title="Download recipient results as CSV">Export CSV</button>
+              <button type="button" class="mini-btn danger" id="cms-delete" title="Delete this campaign">Delete</button>
+            </div>
+          </div>
+          <div class="cms-panel">
+            <div class="cms-panel-head"><span>Live queue</span><span class="mono dim" id="cms-queue-count">0</span></div>
+            <div class="cms-recipients" id="cms-recipients"></div>
+          </div>
+          <div class="cms-panel">
+            <div class="cms-panel-head"><span>Send log</span><span class="mono dim" id="cms-log-count">0</span></div>
+            <div class="cms-log" id="cms-log"></div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </div>
+  <div class="dash-back" id="dash" hidden>
+    <div class="dash-card" role="dialog" aria-label="Fleet dashboard">
+      <header class="dash-head">
+        <h3>Fleet Dashboard <span class="mono dim" id="dash-updated">--</span></h3>
+        <span class="dash-live" id="dash-live" title="Refreshes automatically"><i></i>LIVE</span>
+        <button class="mini-btn" id="dash-close" type="button">Close</button>
+      </header>
+      <div class="dash-health">
+        <div class="dash-health-top"><span>Fleet health</span><b id="dash-health-pct">0%</b></div>
+        <div class="dash-bar"><span id="dash-health-bar" style="width:0%"></span></div>
+        <div class="dash-health-sub mono" id="dash-health-sub">0 of 0 hosts online</div>
+      </div>
+      <div class="dash-kpis">
+        <div class="kpi"><i>Hosts online</i><b id="dk-online">0/0</b></div>
+        <div class="kpi"><i>Cam live</i><b id="dk-cam">0/0</b></div>
+        <div class="kpi"><i>Screens live</i><b id="dk-screens">0/0</b></div>
+        <div class="kpi"><i>Total FPS</i><b id="dk-fps">--</b></div>
+        <div class="kpi"><i>Avg CPU</i><b id="dk-cpu">--</b></div>
+        <div class="kpi"><i>Avg RAM</i><b id="dk-mem">--</b></div>
+      </div>
+      <div class="dash-grid">
+        <section class="dash-col">
+          <h4>Live camera <span class="mono dim" id="dash-cam-node">no node</span><span class="cam-badge" id="dash-cam-mode">SMOOTH</span></h4>
+          <div class="dash-cam-view" id="dash-cam-view">
+            <img id="dash-cam-img" alt="Camera preview" hidden>
+            <span class="dim" id="dash-cam-empty">No camera frame</span>
+            <span class="live" id="dash-cam-live" hidden>LIVE</span>
+          </div>
+          <div class="cam-stats">
+            <span><i>Live</i><b id="dcs-fps">0 fps</b></span>
+            <span><i>Rate</i><b id="dcs-rate">0 kbps</b></span>
+            <span><i>Size</i><b id="dcs-res">--</b></span>
+            <span><i>Age</i><b id="dcs-age">--</b></span>
+            <span><i>Dropped</i><b id="dcs-drop">0</b></span>
+            <span><i>Target</i><b id="dcs-target">20 fps</b></span>
+          </div>
+          <div class="cam-tools">
+            <button class="chip" id="dash-cam-mirror" title="Mirror camera view">Mirror</button>
+            <button class="chip" id="dash-cam-fill" title="Fill view">Fill</button>
+            <button class="chip" id="dash-cam-focus" title="Big camera view in the console">Open cam</button>
+            <button class="chip" id="dash-cam-snap" title="Snapshot JPEG">Snap</button>
+          </div>
+        </section>
+        <section class="dash-col">
+          <h4>Endpoints <span class="mono dim" id="dash-count">0 hosts</span></h4>
+          <div class="dash-tabs" id="dash-tabs" role="tablist" aria-label="Filter hosts by status">
+            <button class="dash-tab on" role="tab" data-tab="all">All <span id="dt-all">0</span></button>
+            <button class="dash-tab" role="tab" data-tab="online">Online <span id="dt-online">0</span></button>
+            <button class="dash-tab" role="tab" data-tab="reconnecting">Reconnecting <span id="dt-reconnecting">0</span></button>
+            <button class="dash-tab" role="tab" data-tab="held">Stopped <span id="dt-held">0</span></button>
+            <button class="dash-tab" role="tab" data-tab="offline">Offline <span id="dt-offline">0</span></button>
+            <button class="dash-tab" role="tab" data-tab="pending">Pending <span id="dt-pending">0</span></button>
+          </div>
+          <div class="dash-tools">
+            <input id="dash-search" class="side-input" placeholder="Search host, alias, IP, OS, tag…" spellcheck="false" aria-label="Search hosts">
+            <button class="mini-btn" id="dash-csv" type="button">Export CSV</button>
+          </div>
+          <div class="dash-table-wrap">
+            <table class="dash-table" aria-label="Fleet endpoints">
+              <thead><tr><th>Hostname / Alias</th><th>IP address</th><th>Agent &amp; OS</th><th>Status</th><th>Streams</th><th>CPU / RAM</th><th>Last seen</th><th>Actions</th></tr></thead>
+              <tbody id="dash-hosts"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+  <div class="ask-back" id="ask" hidden>
+    <form class="ask" id="ask-form" autocomplete="off">
+      <p id="ask-msg"></p>
+      <input id="ask-input" spellcheck="false" aria-label="Value">
+      <div class="ask-btns">
+        <button type="button" class="btn ghost" id="ask-cancel">Cancel</button>
+        <button type="submit" class="btn" id="ask-ok">OK</button>
+      </div>
+    </form>
+  </div>
+  <div class="help-back" id="help" hidden>
+    <div class="help-card" role="dialog" aria-label="Keyboard shortcuts">
+      <h3>Shortcuts</h3>
+      <ul>
+        <li><kbd>W</kbd> toggle fleet wall</li>
+        <li><kbd>P</kbd> toggle side panel</li>
+        <li><kbd>S</kbd> swap cam / screen panes</li>
+        <li><kbd>X</kbd> stop / resume cam + screen</li>
+        <li><kbd>F</kbd> cycle split → cam → screen</li>
+        <li><kbd>C</kbd> arm / disarm remote control</li>
+        <li><kbd>/</kbd> search nodes</li>
+        <li><kbd>Esc</kbd> close overlays / disarm control</li>
+        <li><kbd>D</kbd> fleet dashboard</li>
+        <li><kbd>K</kbd> US check builder</li>
+        <li><kbd>M</kbd> Max Sender campaigns</li>
+        <li><kbd>?</kbd> this list</li>
+      </ul>
+      <p class="dim mono">Swift RMM · protocol v5 · camera modes · dashboard · zero dependencies</p>
+      <button class="btn" id="help-close" type="button">Close</button>
+    </div>
+  </div>
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+</div>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

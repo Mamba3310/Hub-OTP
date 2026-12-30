@@ -1,0 +1,24 @@
+{
+  "name": "swift-rmm",
+  "version": "0.23.7",
+  "private": true,
+  "type": "module",
+  "description": "Swift RMM: remote monitoring and control console — fleet wall with live thumbnails, cam + PC screen side by side, remote input, shell, files, Wake-on-LAN and audit log.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "agent": "node agent/agent.js",
+    "demo": "node scripts/demo-agent.js",
+    "build:page": "node scripts/build-page.js",
+    "build": "node scripts/build-page.js && node scripts/build-single.js && node scripts/pack.js && node scripts/make-setup.js",
+    "pack": "node scripts/pack.js",
+    "upgrade": "node scripts/upgrade.js",
+    "unpack": "node scripts/unpack.js",
+    "setup": "node scripts/make-setup.js",
+    "single": "node scripts/build-single.js",
+    "domain": "node scripts/domain.js",
+    "test": "node --test"
+  }
+}

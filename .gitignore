@@ -1,0 +1,36 @@
+# deps
+node_modules/
+
+# runtime state & local data (may hold tokens, operator list, audit log)
+data/
+otp/data/
+liveface/data/
+pid
+head
+.probe.cjs
+
+# secrets — only the example files are tracked
+.env
+.env.*
+*.env
+!.env.example
+!**/.env.example
+otp/.env
+liveface/.env
+
+# test / verification output
+.verify/
+.verify-tmp/
+**/.verify/
+
+# build output — CI and GitHub Releases produce these
+dist/
+Swift-RMM-*.js
+Swift-RMM.cjs
+Swift-RMM.js
+Swift-RMM-Setup.cmd
+otp.zip
+
+# os / editor
+.DS_Store
+Thumbs.db

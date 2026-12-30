@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OTP Grabber</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="bg-grid" aria-hidden="true"></div>
+<header class="top">
+  <div class="brand">
+    <span class="mark" aria-hidden="true">◈</span>
+    <div>
+      <h1>OTP<span>//</span>GRAB</h1>
+      <p class="sub">number pool · sms hook · code out</p>
+    </div>
+  </div>
+  <div class="chips">
+    <span class="chip" id="chip-pool">0 numbers</span>
+    <span class="chip" id="chip-providers">providers: —</span>
+    <span class="chip" id="chip-tunnel">no tunnel</span>
+    <span class="chip ver" id="chip-version">v0.1.0</span>
+  </div>
+  <div class="actions">
+    <button class="btn ghost" id="btn-settings" type="button">Settings</button>
+    <button class="btn primary" id="btn-rent" type="button">+ Rent number</button>
+  </div>
+</header>
+
+<main>
+  <section class="panel" aria-labelledby="h-numbers">
+    <div class="panel-head">
+      <h2 id="h-numbers">Number pool</h2>
+      <button class="btn tiny ghost" id="btn-sync" type="button" title="Import numbers you already own at Twilio/Telnyx">Sync owned numbers</button>
+      <span class="hint" id="pool-hint">Codes refresh live · click a number to filter the inbox</span>
+    </div>
+    <div class="grid" id="numbers"></div>
+    <p class="empty" id="empty" hidden>No numbers yet — press <b>+ Rent number</b>, or run a test SMS without a provider from Settings.</p>
+  </section>
+
+  <section class="panel" aria-labelledby="h-inbox">
+    <div class="panel-head">
+      <h2 id="h-inbox">Inbox</h2>
+      <div class="inbox-tools">
+        <span class="chip filter" id="filter-num" hidden></span>
+        <input id="inbox-q" type="search" placeholder="Search numbers, services, text…" autocomplete="off">
+      </div>
+    </div>
+    <div class="inbox" id="inbox"></div>
+    <p class="empty" id="inbox-empty" hidden>No messages yet. Codes appear here the moment an SMS hits your webhook.</p>
+  </section>
+</main>
+
+<div class="modal" id="modal-rent" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="h-rent">
+    <div class="sheet-head">
+      <h2 id="h-rent">Rent a number</h2>
+      <button class="x" data-close="modal-rent" type="button" aria-label="Close">×</button>
+    </div>
+    <form class="form-row" id="rent-form">
+      <label>Provider
+        <select id="rent-provider">
+          <option value="telnyx">Telnyx</option>
+          <option value="twilio">Twilio</option>
+        </select>
+      </label>
+      <label>Country
+        <input id="rent-country" value="US" maxlength="2" size="3">
+      </label>
+      <label>Area code
+        <input id="rent-area" placeholder="415" inputmode="numeric" maxlength="6" size="6">
+      </label>
+      <label>Label
+        <input id="rent-label" placeholder="e.g. Gmail signup" maxlength="60">
+      </label>
+      <button class="btn primary" id="btn-search" type="submit">Find numbers</button>
+    </form>
+    <div class="results" id="rent-results"></div>
+    <p class="status" id="rent-status"></p>
+  </div>
+</div>
+
+<div class="modal" id="modal-settings" hidden>
+  <div class="sheet wide" role="dialog" aria-modal="true" aria-labelledby="h-settings">
+    <div class="sheet-head">
+      <h2 id="h-settings">Settings</h2>
+      <button class="x" data-close="modal-settings" type="button" aria-label="Close">×</button>
+    </div>
+
+    <section class="set-block">
+      <h3>SMS pickup</h3>
+      <p class="hint">Polling asks Twilio/Telnyx for new SMS every couple of seconds — works with just your API keys, no tunnel and no public URL.</p>
+      <div class="tunnel-row">
+        <label class="check"><input type="checkbox" id="set-poll-enabled"> Poll provider API</label>
+        <span class="chip" id="poll-status">poll: —</span>
+        <button class="btn tiny" id="btn-poll-now" type="button">Check now</button>
+      </div>
+    </section>
+
+    <section class="set-block">
+      <h3>Webhook (optional)</h3>
+      <p class="hint">Only needed if you want Twilio/Telnyx to push SMS to you instantly. Usually leave this empty — polling already works. Otherwise start a tunnel below or paste your own public HTTPS address.</p>
+      <div class="form-row">
+        <label class="grow">Public URL
+          <input id="set-public-url" placeholder="https://your-tunnel.trycloudflare.com">
+        </label>
+      </div>
+      <div class="wh"><span class="k">Twilio webhook</span><code id="wh-twilio">—</code><button class="btn tiny" data-copy="wh-twilio" type="button">Copy</button></div>
+      <div class="wh"><span class="k">Telnyx webhook</span><code id="wh-telnyx">—</code><button class="btn tiny" data-copy="wh-telnyx" type="button">Copy</button></div>
+      <div class="tunnel-row">
+        <span class="chip" id="tunnel-status">tunnel: off</span>
+        <button class="btn tiny" id="btn-tunnel-start" type="button">Start tunnel</button>
+        <button class="btn tiny ghost" id="btn-tunnel-stop" type="button">Stop</button>
+      </div>
+    </section>
+
+    <section class="set-block">
+      <h3>Push</h3>
+      <div class="push-row">
+        <label class="check"><input type="checkbox" id="tg-enabled"> Telegram</label>
+        <input id="tg-token" placeholder="Bot token (from @BotFather)" autocomplete="off">
+        <input id="tg-chat" placeholder="Chat id" autocomplete="off">
+      </div>
+      <div class="push-row">
+        <label class="check"><input type="checkbox" id="dc-enabled"> Discord</label>
+        <input id="dc-url" placeholder="Channel webhook URL" autocomplete="off">
+      </div>
+      <div class="push-row">
+        <label class="check"><input type="checkbox" id="wh-enabled"> Webhook</label>
+        <input id="wh-url" placeholder="https://your-service/hook (POST JSON)" autocomplete="off">
+      </div>
+    </section>
+
+    <div class="sheet-foot">
+      <span class="status" id="settings-status"></span>
+      <button class="btn ghost" id="btn-test-push" type="button">Test push</button>
+      <button class="btn ghost" id="btn-sim" type="button">Simulate SMS</button>
+      <button class="btn primary" id="btn-save-settings" type="button">Save settings</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="app.js" type="module"></script>
+</body>
+</html>

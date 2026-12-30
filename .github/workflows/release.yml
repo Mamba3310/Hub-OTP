@@ -1,0 +1,42 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v0.24.0)'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build Hub artifacts
+        run: npm run build
+      - name: Run tests
+        run: npm test
+      - name: Zip OTP folder for download
+        run: cd otp && zip -r ../otp.zip . -x '.env' 'data/*' '.verify/*'
+      - name: Publish GitHub Release with binaries
+        run: |
+          TAG="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
+          VERSION="${TAG#v}"
+          gh release create "$TAG" \
+            "dist/Swift-RMM-${VERSION}-Setup.cmd" \
+            dist/Swift-RMM.cjs \
+            "dist/swift-rmm-${VERSION}.json" \
+            otp.zip \
+            --title "Swift RMM / LiveFace / OTP ${VERSION}" \
+            --generate-notes

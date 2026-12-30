@@ -1,0 +1,12 @@
+{
+  "name": "liveface",
+  "version": "0.10.1",
+  "private": true,
+  "type": "module",
+  "description": "LiveFace: localhost real-time face-swap + voice-changer stage. Call apps get it via OBS Virtual Camera, a browser tab share with sound, or a virtual audio cable; OBS WebSocket setup is one click.",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test"
+  }
+}
